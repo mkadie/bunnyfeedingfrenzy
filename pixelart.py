@@ -15,6 +15,11 @@ Everything faces RIGHT; left-facing variants are mirrored copies.
 
 import config as cfg
 
+# Resolution / detail multiplier for the generated art (1 = 320x240 native,
+# 2 = the 640x480 higher-detail set).  Sprites keep LOGICAL w/h (so game logic is
+# unchanged) but store pixel data at this multiplier; the backend renders at it.
+_RES = max(1, int(getattr(cfg, "RES_SCALE", 1)))
+
 
 # --------------------------------------------------------------------------
 # Char-grid palette (used by the carrot)
@@ -30,45 +35,61 @@ PALETTE = {
 
 
 class Sprite:
-    """Immutable little bitmap with a transparent colour key."""
+    """Little bitmap with a transparent colour key.
 
-    __slots__ = ("w", "h", "pixels")
+    `w`/`h` are LOGICAL (320x240-space) dims; `pixels` is the actual bitmap at
+    `pw`/`ph` = w/h * _RES.  At _RES=1 logical and pixel sizes are identical.
+    """
 
-    def __init__(self, w, h, pixels):
+    __slots__ = ("w", "h", "pw", "ph", "pixels")
+
+    def __init__(self, w, h, pw, ph, pixels):
         self.w = w
         self.h = h
-        self.pixels = pixels  # flat list, len == w*h, of (r,g,b,a)
+        self.pw = pw          # pixel width  (== w * res)
+        self.ph = ph          # pixel height (== h * res)
+        self.pixels = pixels  # flat list, len == pw*ph, of (r,g,b,a)
 
     @classmethod
-    def from_rows(cls, rows):
+    def from_rows(cls, rows, res=None):
+        if res is None:
+            res = _RES
         h = len(rows)
         w = len(rows[0])
-        pixels = []
+        base = []
         for row in rows:
             assert len(row) == w, "ragged sprite row: %r" % (row,)
             for ch in row:
-                pixels.append(PALETTE[ch])
-        return cls(w, h, pixels)
+                base.append(PALETTE[ch])
+        if res == 1:
+            return cls(w, h, w, h, base)
+        pw, ph = w * res, h * res
+        out = [None] * (pw * ph)
+        for y in range(ph):
+            srow = (y // res) * w
+            for x in range(pw):
+                out[y * pw + x] = base[srow + x // res]
+        return cls(w, h, pw, ph, out)
 
     def flipped_h(self):
-        out = [None] * (self.w * self.h)
-        for y in range(self.h):
-            base = y * self.w
-            for x in range(self.w):
-                out[base + (self.w - 1 - x)] = self.pixels[base + x]
-        return Sprite(self.w, self.h, out)
+        out = [None] * (self.pw * self.ph)
+        for y in range(self.ph):
+            base = y * self.pw
+            for x in range(self.pw):
+                out[base + (self.pw - 1 - x)] = self.pixels[base + x]
+        return Sprite(self.w, self.h, self.pw, self.ph, out)
 
     def scaled(self, n):
-        """Nearest-neighbour pixel-double by integer factor n (chunky, no blur)."""
+        """Nearest-neighbour enlarge by integer factor n (logical + pixels)."""
         if n == 1:
             return self
-        nw, nh = self.w * n, self.h * n
-        out = [None] * (nw * nh)
-        for y in range(nh):
-            srow = (y // n) * self.w
-            for x in range(nw):
-                out[y * nw + x] = self.pixels[srow + x // n]
-        return Sprite(nw, nh, out)
+        nw, nh, npw, nph = self.w * n, self.h * n, self.pw * n, self.ph * n
+        out = [None] * (npw * nph)
+        for y in range(nph):
+            srow = (y // n) * self.pw
+            for x in range(npw):
+                out[y * npw + x] = self.pixels[srow + x // n]
+        return Sprite(nw, nh, npw, nph, out)
 
 
 # --------------------------------------------------------------------------
@@ -94,29 +115,51 @@ CARROT_HI = (255, 184, 96, 255)  # carrot highlight
 
 
 class Canvas:
-    """Tiny drawing surface: filled ellipses + an automatic silhouette outline."""
+    """Drawing surface: filled ellipses + an automatic silhouette outline.
+
+    Authored in LOGICAL coordinates; everything is rendered onto a pixel grid
+    `res` times larger, so the same build code produces a higher-detail (smoother)
+    sprite set when _RES > 1.
+    """
 
     def __init__(self, w, h):
         self.w = w
         self.h = h
-        self.px = [CLEAR] * (w * h)
+        self.res = _RES
+        self.pw = w * self.res
+        self.ph = h * self.res
+        self.px = [CLEAR] * (self.pw * self.ph)
 
     def set(self, x, y, col):
-        if 0 <= x < self.w and 0 <= y < self.h:
-            self.px[int(y) * self.w + int(x)] = col
+        # One logical pixel = a res x res block.
+        bx, by = int(x * self.res), int(y * self.res)
+        for j in range(self.res):
+            ry = by + j
+            if 0 <= ry < self.ph:
+                base = ry * self.pw
+                for i in range(self.res):
+                    rx = bx + i
+                    if 0 <= rx < self.pw:
+                        self.px[base + rx] = col
 
     def ellipse(self, cx, cy, rx, ry, col):
-        for y in range(max(0, int(cy - ry)), min(self.h, int(cy + ry) + 1)):
-            for x in range(max(0, int(cx - rx)), min(self.w, int(cx + rx) + 1)):
+        s = self.res
+        cx, cy, rx, ry = cx * s, cy * s, rx * s, ry * s
+        for y in range(max(0, int(cy - ry)), min(self.ph, int(cy + ry) + 1)):
+            for x in range(max(0, int(cx - rx)), min(self.pw, int(cx + rx) + 1)):
                 dx = (x - cx) / rx
                 dy = (y - cy) / ry
                 if dx * dx + dy * dy <= 1.0:
-                    self.px[y * self.w + x] = col
+                    self.px[y * self.pw + x] = col
 
     def outline(self, col):
-        """Add a 1px border around the current silhouette (transparent edges)."""
+        """Add a res-px border around the current silhouette."""
+        for _ in range(self.res):
+            self._outline_pass(col)
+
+    def _outline_pass(self, col):
         src = self.px[:]
-        w, h = self.w, self.h
+        w, h = self.pw, self.ph
         for y in range(h):
             for x in range(w):
                 if src[y * w + x][3] != 0:
@@ -137,16 +180,22 @@ class Canvas:
                     self.px[y * w + x] = col
 
     def blit_sprite(self, sp, x, y):
-        """Stamp another sprite's opaque pixels onto this canvas."""
-        for yy in range(sp.h):
-            row = yy * sp.w
-            for xx in range(sp.w):
-                px = sp.pixels[row + xx]
+        """Stamp another sprite's opaque pixels (pixel-for-pixel) at logical x,y."""
+        ox, oy = int(x * self.res), int(y * self.res)
+        for pyy in range(sp.ph):
+            ty = oy + pyy
+            if not (0 <= ty < self.ph):
+                continue
+            srow, trow = pyy * sp.pw, ty * self.pw
+            for pxx in range(sp.pw):
+                px = sp.pixels[srow + pxx]
                 if px[3]:
-                    self.set(x + xx, y + yy, px)
+                    tx = ox + pxx
+                    if 0 <= tx < self.pw:
+                        self.px[trow + tx] = px
 
     def to_sprite(self):
-        return Sprite(self.w, self.h, self.px[:])
+        return Sprite(self.w, self.h, self.pw, self.ph, self.px[:])
 
 
 def _arc(c, cx, cy, hw, depth, col, thick=1):
@@ -338,7 +387,8 @@ CARROT_L = CARROT.flipped_h()
 # --------------------------------------------------------------------------
 def recolor(sprite, mapping):
     """Return a copy with palette colours remapped (old rgba -> new rgba)."""
-    return Sprite(sprite.w, sprite.h, [mapping.get(p, p) for p in sprite.pixels])
+    return Sprite(sprite.w, sprite.h, sprite.pw, sprite.ph,
+                  [mapping.get(p, p) for p in sprite.pixels])
 
 
 _BLUE_MAP = {BODY: (150, 196, 246, 255), SHADE: (104, 150, 208, 255)}
@@ -351,16 +401,17 @@ _RAINBOW = [(232, 60, 60, 255), (255, 150, 40, 255), (250, 222, 60, 255),
 
 def rainbowize(sprite):
     """Recolour the body into horizontal rainbow bands (the extra-carrot bunny)."""
+    band = 3 * _RES                       # ~3 logical rows per band
     out = []
     for i, p in enumerate(sprite.pixels):
         if p == BODY or p == SHADE:
-            c = _RAINBOW[((i // sprite.w) // 3) % len(_RAINBOW)]
+            c = _RAINBOW[((i // sprite.pw) // band) % len(_RAINBOW)]
             if p == SHADE:
                 c = (int(c[0] * 0.8), int(c[1] * 0.8), int(c[2] * 0.8), 255)
             out.append(c)
         else:
             out.append(p)
-    return Sprite(sprite.w, sprite.h, out)
+    return Sprite(sprite.w, sprite.h, sprite.pw, sprite.ph, out)
 
 
 _POSES = {"idle": BUNNY_IDLE, "hop": BUNNY_HOP, "rear": BUNNY_REAR,
@@ -403,7 +454,7 @@ def build_cloud(fill):
 def build_cloud_outline():
     filled = build_cloud(WHITE)
     # keep only the outline; clear the interior
-    return Sprite(filled.w, filled.h,
+    return Sprite(filled.w, filled.h, filled.pw, filled.ph,
                   [CLEAR if p == WHITE else p for p in filled.pixels])
 
 

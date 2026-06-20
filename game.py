@@ -50,16 +50,20 @@ BTN_SETTINGS = (58, 122, 92, 16)     # on the TITLE screen
 BTN_CREDITS = (170, 122, 92, 16)     # on the TITLE screen
 BTN_RETURN = (10, 6, 74, 18)         # on the CREDITS page
 # CONFIG screen
-DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 36, 18, 44, 4
-BTN_MOUSE = (74, 90, 76, 17)
-BTN_TOUCH = (170, 90, 76, 17)
-BTN_ADV_ON = (74, 124, 76, 17)
-BTN_ADV_OFF = (170, 124, 76, 17)
-BTN_BACK = (130, 188, 64, 22)
+DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 34, 16, 39, 4
+BTN_MOUSE = (59, 79, 62, 16)
+BTN_TOUCH = (129, 79, 62, 16)
+BTN_TILT = (199, 79, 62, 16)
+BTN_ADV_ON = (78, 109, 72, 16)
+BTN_ADV_OFF = (170, 109, 72, 16)
+BTN_BACK = (128, 191, 64, 20)
 # FIRE selector: label -> FIRE_MODE value
 FIRE_OPTIONS = [("TAP", "click"), ("HOLD", "dwell"),
                 ("VOICE", "voice"), ("AUTO", "continuous")]
-FIRE_BTN_Y, FIRE_BTN_W, FIRE_BTN_H, FIRE_BTN_GAP = 158, 62, 17, 5
+FIRE_BTN_Y, FIRE_BTN_W, FIRE_BTN_H, FIRE_BTN_GAP = 139, 60, 16, 5
+# RESOLUTION selector
+BTN_RES1 = (78, 169, 72, 16)
+BTN_RES2 = (170, 169, 72, 16)
 # Cloud weapons (x, y, w, h) -- sleep on the left, rain on the right
 SLEEP_CLOUD = (16, 22, 46, 26)
 RAIN_CLOUD = (320 - 16 - 46, 22, 46, 26)
@@ -96,10 +100,14 @@ class Game:
         self._new_game()
         self.phase = PLAYING
         self.start_grace = 0.2        # swallow the fire from the starting click
-        # Park the aim cursor on the action so assistive-device users begin
-        # pointed at where the bunnies appear.
-        self.be.set_pointer(*cfg.bunny_area_center())
+        self._center_aim()
         self.be.play("start")
+
+    def _center_aim(self):
+        """Reset the aim point to the middle of the bunny area (accessibility)."""
+        top = cfg.ground_top_y() - 4
+        bottom = cfg.SCREEN_H - cfg.BOTTOM_MARGIN - BUNNY_H
+        self.be.set_pointer(cfg.SCREEN_W // 2, (top + bottom) // 2 + BUNNY_H // 2)
 
     def _new_game(self):
         self.score = 0
@@ -281,12 +289,21 @@ class Game:
                     return
             if self._in(BTN_MOUSE, x, y):
                 cfg.set_mode("mouse")
+                self.be.rebuild_aim_scheme()
             elif self._in(BTN_TOUCH, x, y):
                 cfg.set_mode("touch")
+                self.be.rebuild_aim_scheme()
+            elif self._in(BTN_TILT, x, y):
+                cfg.set_mode("tilt")
+                self.be.rebuild_aim_scheme()
             elif self._in(BTN_ADV_ON, x, y):
                 cfg.set_advanced_bunnies(True)
             elif self._in(BTN_ADV_OFF, x, y):
                 cfg.set_advanced_bunnies(False)
+            elif self._in(BTN_RES1, x, y):
+                cfg.set_resolution(1)
+            elif self._in(BTN_RES2, x, y):
+                cfg.set_resolution(2)
             elif self._in(BTN_BACK, x, y):
                 self.phase = TITLE
             return
@@ -470,8 +487,7 @@ class Game:
             self.bunnies = []
             self.carrot = None
             self.reprieve = cfg.REPRIEVE_PAUSE
-            # Re-centre the aim cursor on the bunny area for the next wave.
-            self.be.set_pointer(*cfg.bunny_area_center())
+            self._center_aim()        # return the aim to centre for the restart
 
     def _end_game(self):
         # Cancel any active power-up (and its looping music) on game over.
@@ -716,39 +732,42 @@ class Game:
         return (sx + i * (FIRE_BTN_W + FIRE_BTN_GAP), FIRE_BTN_Y, FIRE_BTN_W, FIRE_BTN_H)
 
     def _draw_config(self):
-        self._panel(12, 216)
+        self._panel(10, 214)
         cx = cfg.SCREEN_W // 2
-        self.be.text("SETTINGS", cx, 14, (255, 255, 255), center=True, size=18, bold=True)
+        off = (66, 76, 98)
+        self.be.text("SETTINGS", cx, 12, (255, 255, 255), center=True, size=16, bold=True)
 
-        self.be.text("DIFFICULTY", cx, 31, MAGENTA, center=True, size=9, bold=True)
+        self.be.text("DIFFICULTY", cx, 28, MAGENTA, center=True, size=8, bold=True)
         for i in range(5):
             rx, ry, rw, rh = self._diff_cell(i)
             sel = (i + 1) == cfg.DIFFICULTY
-            self.be.fill_rect(rx, ry, rw, rh, MAGENTA if sel else (66, 76, 98))
+            self.be.fill_rect(rx, ry, rw, rh, MAGENTA if sel else off)
             self.be.text(str(i + 1), rx + rw // 2, ry + rh // 2 - 6,
-                         (255, 255, 255), center=True, size=12, bold=True)
+                         (255, 255, 255), center=True, size=11, bold=True)
         self.be.text("%d - %s  (higher = faster bunnies & levels)"
                      % (cfg.DIFFICULTY, cfg.difficulty_name().upper()),
-                     cx, 64, (255, 226, 96), center=True, size=8, bold=True)
+                     cx, 57, (255, 226, 96), center=True, size=8, bold=True)
 
-        self.be.text("CONTROL", cx, 77, MAGENTA, center=True, size=9, bold=True)
-        self._rect_button(BTN_MOUSE, "MOUSE",
-                          MAGENTA if cfg.MODE == "mouse" else (66, 76, 98))
-        self._rect_button(BTN_TOUCH, "TOUCH",
-                          MAGENTA if cfg.MODE == "touch" else (66, 76, 98))
+        self.be.text("CONTROL  (aim)", cx, 69, MAGENTA, center=True, size=8, bold=True)
+        self._rect_button(BTN_MOUSE, "MOUSE", MAGENTA if cfg.MODE == "mouse" else off)
+        self._rect_button(BTN_TOUCH, "TOUCH", MAGENTA if cfg.MODE == "touch" else off)
+        self._rect_button(BTN_TILT, "TILT", MAGENTA if cfg.MODE == "tilt" else off)
 
-        self.be.text("ADVANCED BUNNIES  (blue/purple + cloud power-ups)", cx, 111,
+        self.be.text("ADVANCED BUNNIES  (blue/purple + cloud power-ups)", cx, 99,
                      MAGENTA, center=True, size=8, bold=True)
-        self._rect_button(BTN_ADV_ON, "ON",
-                          MAGENTA if cfg.ADVANCED_BUNNIES else (66, 76, 98))
-        self._rect_button(BTN_ADV_OFF, "OFF",
-                          (66, 76, 98) if cfg.ADVANCED_BUNNIES else MAGENTA)
+        self._rect_button(BTN_ADV_ON, "ON", MAGENTA if cfg.ADVANCED_BUNNIES else off)
+        self._rect_button(BTN_ADV_OFF, "OFF", off if cfg.ADVANCED_BUNNIES else MAGENTA)
 
-        self.be.text("FIRE  (how the carrot is thrown)", cx, 145,
+        self.be.text("FIRE  (how the carrot is thrown)", cx, 129,
                      MAGENTA, center=True, size=8, bold=True)
         for i, (label, mode) in enumerate(FIRE_OPTIONS):
             self._rect_button(self._fire_btn(i), label,
-                              MAGENTA if cfg.FIRE_MODE == mode else (66, 76, 98))
+                              MAGENTA if cfg.FIRE_MODE == mode else off)
+
+        self.be.text("RESOLUTION  (restart to apply)", cx, 159,
+                     MAGENTA, center=True, size=8, bold=True)
+        self._rect_button(BTN_RES1, "320x240", MAGENTA if cfg.RES_SCALE == 1 else off)
+        self._rect_button(BTN_RES2, "640x480", MAGENTA if cfg.RES_SCALE == 2 else off)
 
         self._rect_button(BTN_BACK, "BACK", (70, 165, 95))
 

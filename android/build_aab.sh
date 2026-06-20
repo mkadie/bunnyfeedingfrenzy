@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Build a signed Play Store .aab for Bunny Feeding Frenzy.
+#
+# Run on Linux / WSL AFTER the one-time system setup in RELEASE.md
+# (sudo apt install ... ; pip install --user buildozer cython).
+#
+#   cd android && ./build_aab.sh
+#
+# Creates the upload keystore on first run, then builds the release bundle.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+KEYSTORE="$PWD/bff-upload.keystore"
+ALIAS="bffupload"
+
+# buildozer in a venv (Ubuntu 24.04 blocks system pip -- PEP 668).
+if ! command -v buildozer >/dev/null 2>&1; then
+    VENV="$HOME/.bff-buildozer-venv"
+    if [ ! -x "$VENV/bin/buildozer" ]; then
+        echo "Setting up buildozer in a virtualenv at $VENV ..."
+        python3 -m venv "$VENV"
+        "$VENV/bin/pip" install --upgrade pip buildozer cython
+    fi
+    # shellcheck disable=SC1091
+    source "$VENV/bin/activate"
+fi
+
+if [ ! -f "$KEYSTORE" ]; then
+    echo "No upload keystore yet -- creating $KEYSTORE"
+    echo "Choose a store password and a key password (SAVE THEM!)."
+    keytool -genkey -v -keystore "$KEYSTORE" -alias "$ALIAS" \
+        -keyalg RSA -keysize 2048 -validity 10000
+fi
+
+read -r -s -p "Keystore store password: " STOREPW; echo
+read -r -s -p "Key ($ALIAS) password:    " KEYPW; echo
+
+export P4A_RELEASE_KEYSTORE="$KEYSTORE"
+export P4A_RELEASE_KEYSTORE_PASSWD="$STOREPW"
+export P4A_RELEASE_KEYALIAS="$ALIAS"
+export P4A_RELEASE_KEYALIAS_PASSWD="$KEYPW"
+
+echo "Building release .aab (first run downloads the SDK/NDK -- be patient)..."
+buildozer -v android release
+
+echo
+echo "Done. Bundle:"
+ls -1 bin/*.aab 2>/dev/null || echo "  (check buildozer output above for errors)"

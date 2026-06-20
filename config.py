@@ -87,6 +87,12 @@ DWELL_RADIUS = 8                 # px the aim may wander while dwelling
 VOICE_THRESHOLD = 0.06           # mic RMS (0..1) that counts as "a sound"
 AUTO_FIRE_INTERVAL = 0.25        # continuous-fire cadence (s); flight also paces it
 
+# Tilt (IMU) aiming -- reads the device accelerometer (Android via plyer).
+# On a machine with no sensor the tilt scheme just passes the pointer through.
+TILT_SENSITIVITY = 26.0          # screen px per m/s^2 of tilt away from rest
+TILT_DEADZONE = 0.6              # m/s^2 ignored around the rest orientation
+TILT_INVERT_Y = False            # flip vertical if tilt feels upside-down
+
 # Control type (MODE = "mouse" vs "touch") nudges some timings.  The gap is
 # small on desktop but matters a lot on the embedded touchscreen, where this is
 # the main place to tune the feel.  Touch stretches the carrot flight slightly
@@ -120,15 +126,6 @@ SCORE_MIN = 0
 def ground_top_y():
     """Y of the horizon line; ground is everything below it."""
     return int(SCREEN_H * (1.0 - GROUND_FRACTION))
-
-
-def bunny_area_center():
-    """(x, y) centre of the band bunnies roam -- from the horizon down to the
-    top of the launcher strip.  Used to park the aim cursor on (re)start so
-    assistive-device users always begin pointed at the action."""
-    top = ground_top_y()
-    bottom = SCREEN_H - BOTTOM_MARGIN
-    return (SCREEN_W // 2, (top + bottom) // 2)
 
 
 def bunny_speed(level):
@@ -235,11 +232,14 @@ def apply_difficulty():
 import json as _json   # noqa: E402
 import os as _os       # noqa: E402
 
-_SETTINGS_FILE = _os.path.join(_os.path.dirname(__file__), "settings.json")
+# Writable data dir: honour BFF_DATA_DIR (set by the Android launcher to the
+# app's private storage); otherwise sit next to the source on desktop.
+_DATA_DIR = _os.environ.get("BFF_DATA_DIR") or _os.path.dirname(__file__)
+_SETTINGS_FILE = _os.path.join(_DATA_DIR, "settings.json")
 
 
 def _load_settings():
-    global DIFFICULTY, MODE, ADVANCED_BUNNIES, FIRE_MODE
+    global DIFFICULTY, MODE, ADVANCED_BUNNIES, FIRE_MODE, RES_SCALE
     try:
         with open(_SETTINGS_FILE, "r") as f:
             s = _json.load(f)
@@ -247,6 +247,7 @@ def _load_settings():
         MODE = s.get("mode", MODE)
         ADVANCED_BUNNIES = bool(s.get("advanced_bunnies", ADVANCED_BUNNIES))
         FIRE_MODE = s.get("fire_mode", FIRE_MODE)
+        RES_SCALE = max(1, min(2, int(s.get("res_scale", RES_SCALE))))
     except Exception:
         pass
 
@@ -256,9 +257,16 @@ def save_settings():
         with open(_SETTINGS_FILE, "w") as f:
             _json.dump({"difficulty": DIFFICULTY, "mode": MODE,
                         "advanced_bunnies": ADVANCED_BUNNIES,
-                        "fire_mode": FIRE_MODE}, f)
+                        "fire_mode": FIRE_MODE, "res_scale": RES_SCALE}, f)
     except Exception:
         pass
+
+
+def set_resolution(n):
+    """Persist the resolution / art-set choice (applies on next launch)."""
+    global RES_SCALE
+    RES_SCALE = max(1, min(2, int(n)))
+    save_settings()
 
 
 def set_difficulty(d):

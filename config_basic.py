@@ -13,10 +13,12 @@ reads it all as `import config as cfg`.
 # How the player aims and fires.  Only "mouse" is implemented today; the others
 # are on the roadmap as we port to the T-Rex Talker Stim (RP2350) and then to
 # Android / iOS:
-#   "mouse"     -- desktop mouse (now)
+#   "mouse"     -- desktop mouse
+#   "touch"     -- touchscreen: tap aims, lift throws (Android)
+#   "tilt"      -- tilt-to-aim via accelerometer (Android/Stim); fire with the
+#                  "Pew" voice mode or autofire.  Passes through to the pointer
+#                  on machines without a sensor.
 #   "assistive" -- assistive-switch / adaptive controller   (planned)
-#   "touch"     -- touchscreen tap-to-aim/fire              (planned)
-#   "tilt"      -- tilt-to-aim via accelerometer            (planned; Stim + phone)
 MODE = "mouse"
 
 # How firing (throwing the carrot) is triggered.  Aiming is always the pointer.
@@ -35,6 +37,12 @@ FIRE_MODE = "click"
 # --------------------------------------------------------------------------
 FULLSCREEN = True            # start filling the monitor (F11 toggles); LCD ignores
 SOUND = True                 # master sound on/off
+
+# Graphics resolution / detail set (takes effect on restart):
+#   1 = 320x240 (embedded native -- default)
+#   2 = 640x480 (distribution build with a higher-detail 2x art set)
+# Also selectable on the in-game Settings screen.
+RES_SCALE = 1
 
 # Special "advanced" bunnies (blue/purple) + their cloud power-ups (Rain/Sleep).
 # Off by default; toggle on the in-game Settings screen.

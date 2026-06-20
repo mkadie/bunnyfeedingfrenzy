@@ -13,6 +13,7 @@ from abc import ABC, abstractmethod
 
 import config
 import input_schemes
+import aim_schemes
 
 
 # Event tuples returned by poll():
@@ -29,11 +30,13 @@ class Backend(ABC):
     @abstractmethod
     def pointer(self): ...           # current (x, y) in logical coords
     @abstractmethod
-    def set_pointer(self, x, y): ... # move the aim point to logical (x, y)
+    def set_pointer(self, x, y): ... # recentre the aim point (accessibility)
     @abstractmethod
     def fire_charge(self): ...       # 0..1 dwell/voice charge for the HUD
     @abstractmethod
     def rebuild_fire_scheme(self): ...   # re-read config.FIRE_MODE at runtime
+    @abstractmethod
+    def rebuild_aim_scheme(self): ...    # re-read config.MODE at runtime
     @abstractmethod
     def clear(self, color): ...
     @abstractmethod
@@ -82,11 +85,16 @@ class PygameBackend(Backend):
         self._audio = pygame.mixer.get_init() is not None
 
         pygame.display.set_caption("Bunny Feeding Frenzy")
+        # Render at RES_SCALE x the logical 320x240 (1 = native, 2 = 640x480 with
+        # the higher-detail art set).  Game logic stays in logical coords; every
+        # draw primitive multiplies by self.res.
+        self.res = max(1, int(config.RES_SCALE))
+        self.frame_w = config.SCREEN_W * self.res
+        self.frame_h = config.SCREEN_H * self.res
         self.fullscreen = config.FULLSCREEN
         self._make_window()
-        # We draw everything to a 320x240 surface, then letterbox-scale it once
-        # per frame to whatever the real window/monitor size is.
-        self.frame = pygame.Surface((config.SCREEN_W, config.SCREEN_H))
+        # Draw to the (320x240 * res) frame, then letterbox-scale to the window.
+        self.frame = pygame.Surface((self.frame_w, self.frame_h))
         self.clock = pygame.time.Clock()
         pygame.mouse.set_visible(False)   # we draw our own crosshair
         pygame.event.set_grab(True)       # confine cursor; edge-clicks stay in-game
@@ -99,19 +107,23 @@ class PygameBackend(Backend):
         self._fire = input_schemes.make_fire_scheme(
             config.FIRE_MODE, config.DWELL_TIME, config.DWELL_RADIUS,
             config.VOICE_THRESHOLD, config.AUTO_FIRE_INTERVAL)
+        self._aim = aim_schemes.make_aim_scheme(
+            config.MODE, config.SCREEN_W, config.SCREEN_H,
+            config.TILT_SENSITIVITY, config.TILT_DEADZONE, config.TILT_INVERT_Y)
 
     def _make_window(self):
         pg = self.pygame
         if self.fullscreen:
             self.win = pg.display.set_mode((0, 0), pg.FULLSCREEN)
         else:
-            self.win = pg.display.set_mode(
-                (config.SCREEN_W * config.SCALE, config.SCREEN_H * config.SCALE))
+            zoom = max(1, round(960 / self.frame_w))   # ~960px-wide window
+            self.win = pg.display.set_mode((self.frame_w * zoom, self.frame_h * zoom))
         ww, wh = self.win.get_size()
-        # Letterbox: largest scale that fits, centred.
-        self.scale = min(ww / config.SCREEN_W, wh / config.SCREEN_H)
-        self.out_w = int(config.SCREEN_W * self.scale)
-        self.out_h = int(config.SCREEN_H * self.scale)
+        # Letterbox the frame into the window, centred.
+        self.disp = min(ww / self.frame_w, wh / self.frame_h)   # frame px -> window
+        self.scale = self.disp * self.res                       # logical -> window
+        self.out_w = int(self.frame_w * self.disp)
+        self.out_h = int(self.frame_h * self.disp)
         self.off_x = (ww - self.out_w) // 2
         self.off_y = (wh - self.out_h) // 2
 
@@ -128,6 +140,16 @@ class PygameBackend(Backend):
         self._fire = input_schemes.make_fire_scheme(
             config.FIRE_MODE, config.DWELL_TIME, config.DWELL_RADIUS,
             config.VOICE_THRESHOLD, config.AUTO_FIRE_INTERVAL)
+
+    def rebuild_aim_scheme(self):
+        """Recreate the aim scheme after config.MODE changes at runtime."""
+        try:
+            self._aim.close()
+        except Exception:
+            pass
+        self._aim = aim_schemes.make_aim_scheme(
+            config.MODE, config.SCREEN_W, config.SCREEN_H,
+            config.TILT_SENSITIVITY, config.TILT_DEADZONE, config.TILT_INVERT_Y)
 
     # -- timing ------------------------------------------------------------
     def tick(self):
@@ -170,6 +192,8 @@ class PygameBackend(Backend):
             elif ev.type == self.pygame.FINGERMOTION:
                 self._mouse = self._to_logical(self._finger_pos(ev))
                 events.append(("move",) + self._mouse)
+        # Active aim scheme drives the aim point (pointer passthrough, or tilt).
+        self._mouse = self._aim.update(self._dt, self._mouse)
         # Active fire scheme turns raw input + the aim point into fire events.
         for (fx, fy) in self._fire.process(events, self._mouse, self._dt):
             events.append(("fire", int(fx), int(fy)))
@@ -183,14 +207,16 @@ class PygameBackend(Backend):
         return self._mouse
 
     def set_pointer(self, x, y):
-        """Warp the aim point to logical (x, y) and move the real OS cursor to
-        match, so the crosshair starts there on (re)start."""
+        """Move the aim point (and warp the real cursor) to a logical position."""
         x = max(0, min(config.SCREEN_W - 1, int(x)))
         y = max(0, min(config.SCREEN_H - 1, int(y)))
         self._mouse = (x, y)
-        win_x = int(x * self.scale + self.off_x)
-        win_y = int(y * self.scale + self.off_y)
-        self.pygame.mouse.set_pos((win_x, win_y))
+        self._aim.recenter(x, y)      # tilt: this orientation becomes centre
+        try:
+            self.pygame.mouse.set_pos(self.off_x + int(x * self.scale),
+                                      self.off_y + int(y * self.scale))
+        except Exception:
+            pass
 
     def _finger_pos(self, ev):
         # Finger events report normalized (0..1) window coords.
@@ -209,22 +235,24 @@ class PygameBackend(Backend):
         self.frame.fill(color)
 
     def fill_rect(self, x, y, w, h, color):
-        self.frame.fill(color, (int(x), int(y), int(w), int(h)))
+        r = self.res
+        self.frame.fill(color, (int(x * r), int(y * r), int(w * r), int(h * r)))
 
     def fill_rect_alpha(self, x, y, w, h, color, alpha):
-        s = self.pygame.Surface((int(w), int(h)), self.pygame.SRCALPHA)
+        r = self.res
+        s = self.pygame.Surface((int(w * r), int(h * r)), self.pygame.SRCALPHA)
         s.fill((color[0], color[1], color[2], alpha))
-        self.frame.blit(s, (int(x), int(y)))
+        self.frame.blit(s, (int(x * r), int(y * r)))
 
     def _surface_for(self, sprite, flip):
         key = (id(sprite), flip)
         surf = self._surf_cache.get(key)
         if surf is None:
-            surf = self.pygame.Surface((sprite.w, sprite.h), self.pygame.SRCALPHA)
+            surf = self.pygame.Surface((sprite.pw, sprite.ph), self.pygame.SRCALPHA)
             px = sprite.pixels
             i = 0
-            for yy in range(sprite.h):
-                for xx in range(sprite.w):
+            for yy in range(sprite.ph):
+                for xx in range(sprite.pw):
                     r, g, b, a = px[i]
                     if a:
                         surf.set_at((xx, yy), (r, g, b, a))
@@ -235,7 +263,8 @@ class PygameBackend(Backend):
         return surf
 
     def blit(self, sprite, x, y, flip=False):
-        self.frame.blit(self._surface_for(sprite, flip), (int(x), int(y)))
+        r = self.res
+        self.frame.blit(self._surface_for(sprite, flip), (int(x * r), int(y * r)))
 
     def crosshair(self, x, y):
         c = (255, 80, 80)
@@ -259,17 +288,26 @@ class PygameBackend(Backend):
             size = 16 if big else 8
         if big:
             bold = True
-        img = self._font(size, bold).render(s, False, color)
+        r = self.res
+        # Render the font at res x size for crisp high-res text; place in frame px.
+        img = self._font(int(size * r), bold).render(s, False, color)
+        px = int(x * r)
         if center:
-            x -= img.get_width() // 2
-        self.frame.blit(img, (int(x), int(y)))
+            px -= img.get_width() // 2
+        self.frame.blit(img, (px, int(y * r)))
 
     def text_width(self, s, size=8, bold=False):
+        # Logical width (game lays out in logical coords).
         return self._font(size, bold).size(s)[0]
 
     def clip(self, rect):
-        """Restrict drawing to rect (x, y, w, h), or None to clear."""
-        self.frame.set_clip(rect)
+        """Restrict drawing to logical rect (x, y, w, h), or None to clear."""
+        if rect is None:
+            self.frame.set_clip(None)
+        else:
+            r = self.res
+            self.frame.set_clip((int(rect[0] * r), int(rect[1] * r),
+                                 int(rect[2] * r), int(rect[3] * r)))
 
     def present(self):
         self.win.fill((0, 0, 0))
@@ -301,6 +339,7 @@ class PygameBackend(Backend):
     def quit(self):
         self.stop_music()
         self._fire.close()
+        self._aim.close()
         self.pygame.quit()
 
 
