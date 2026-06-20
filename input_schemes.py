@@ -107,9 +107,14 @@ class DwellFire(FireScheme):
 
 
 class VoiceFire(FireScheme):
-    """Make any sound to fire (mic loudness over a threshold) -- on brand for
-    'Giving everyone a voice'.  Aims at the current pointer.  Falls back to
-    click firing if no microphone / sounddevice is available."""
+    """Make any sound (say "Pew!") to fire -- mic loudness over a threshold.
+    On brand for 'Giving everyone a voice'.  Aims at the current pointer.
+
+    Two mic backends, tried in order:
+      * sounddevice -- desktop (float32 samples in -1..1)
+      * audiostream -- Android (int16 PCM; normalised to -1..1)
+    Both feed a shared loudness (0..1) compared against the threshold.  With no
+    mic backend, falls back to firing on a tap/click."""
     name = "voice"
 
     def __init__(self, threshold, rate=16000, block=512):
@@ -117,13 +122,25 @@ class VoiceFire(FireScheme):
         self.threshold = max(1e-4, threshold)
         self.armed = True
         self.level = 0.0
-        self._stream = None
-        self.available = False
+        self._shared = [0.0]
+        self._stream = None       # sounddevice (desktop)
+        self._mic = None          # audiostream (Android)
+        self.backend = None
+        if self._init_sounddevice(rate, block):
+            self.backend = "sounddevice"
+        elif self._init_audiostream(rate):
+            self.backend = "audiostream"
+        self.available = self.backend is not None
+        if not self.available:
+            print("[voice fire] no mic backend; firing on tap instead. "
+                  "(desktop: pip install sounddevice; Android: add audiostream)")
+        else:
+            print("[voice fire] mic backend: %s" % self.backend)
+
+    def _init_sounddevice(self, rate, block):
         try:
             import sounddevice as sd
             import numpy as np
-            self._np = np
-            self._shared = [0.0]
 
             def _cb(indata, frames, time_info, status):
                 self._shared[0] = float(np.sqrt(np.mean(indata[:, 0] ** 2)))
@@ -132,10 +149,31 @@ class VoiceFire(FireScheme):
                                           blocksize=block, dtype="float32",
                                           callback=_cb)
             self._stream.start()
-            self.available = True
-        except Exception as e:   # no mic, no sounddevice, etc.
-            print("[voice fire] mic unavailable (%s); using click as fallback. "
-                  "Run `pip install sounddevice` for voice firing." % e)
+            return True
+        except Exception:
+            return False
+
+    def _init_audiostream(self, rate):
+        try:
+            from audiostream import get_input
+            import numpy as np
+
+            def _cb(buf):
+                try:
+                    data = np.frombuffer(buf, dtype=np.int16)
+                    if data.size:
+                        rms = float(np.sqrt(np.mean(data.astype(np.float32) ** 2)))
+                        self._shared[0] = rms / 32768.0
+                except Exception:
+                    pass
+
+            self._mic = get_input(callback=_cb, source="default",
+                                  channels=1, rate=rate, encoding=16)
+            self._mic.start()
+            return True
+        except Exception as e:
+            print("[voice fire] audiostream unavailable (%s)" % e)
+            return False
 
     def process(self, events, pointer, dt):
         if not self.available:
@@ -150,9 +188,14 @@ class VoiceFire(FireScheme):
         return []
 
     def close(self):
+        for obj in (self._stream, self._mic):
+            if obj is not None:
+                try:
+                    obj.stop()
+                except Exception:
+                    pass
         if self._stream is not None:
             try:
-                self._stream.stop()
                 self._stream.close()
             except Exception:
                 pass

@@ -33,9 +33,11 @@ android.numeric_version = 4
 # override builds pygame-ce 2.4.1 (the stock p4a recipe's pygame 2.1.0 crashes on
 # launch with an undefined `pg_has_avx2` symbol -- see local_recipes/pygame).
 # numpy 2.3.0 requires Python >= 3.11 to build, so 3.10.x is not an option.
-requirements = python3==3.11.5,hostpython3==3.11.5,pygame,numpy,plyer
-# add audiostream for voice fire:
-#   requirements = python3==3.11.5,hostpython3==3.11.5,pygame,numpy,plyer,audiostream
+requirements = python3==3.11.5,hostpython3==3.11.5,pygame,numpy,plyer,audiostream,android
+# audiostream provides the Android mic for "Pew" VOICE fire (RECORD_AUDIO below).
+# `android` ships the helper module plyer needs to resolve the activity class
+# (org.kivy.android.PythonActivity) for TILT/accelerometer; without it plyer
+# falls back to the obsolete org.renpy.android and the accelerometer is disabled.
 
 # Local recipe overrides p4a's bundled pygame to build pygame-ce 2.4.1 instead
 # of upstream pygame 2.1.0 (fixes the on-device dlopen/pg_has_avx2 crash).
