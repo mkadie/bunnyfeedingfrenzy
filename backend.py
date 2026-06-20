@@ -32,6 +32,8 @@ class Backend(ABC):
     @abstractmethod
     def set_pointer(self, x, y): ... # recentre the aim point (accessibility)
     @abstractmethod
+    def set_text_input(self, active): ...  # show/hide the soft keyboard (Android)
+    @abstractmethod
     def fire_charge(self): ...       # 0..1 dwell/voice charge for the HUD
     @abstractmethod
     def rebuild_fire_scheme(self): ...   # re-read config.FIRE_MODE at runtime
@@ -99,6 +101,13 @@ class PygameBackend(Backend):
         pygame.mouse.set_visible(False)   # we draw our own crosshair
         pygame.event.set_grab(True)       # confine cursor; edge-clicks stay in-game
         self._mouse = (config.SCREEN_W // 2, config.SCREEN_H - 8)
+        # Soft-keyboard (text-input) state. Off until name entry asks for it, so
+        # the Android keyboard never pops up during play.
+        self._text_input = False
+        try:
+            pygame.key.stop_text_input()
+        except Exception:
+            pass
         self._fonts = {}                  # (size, bold) -> Font
         self._surf_cache = {}             # (id(sprite), flip) -> Surface
         self._sounds = _build_sounds(pygame) if self._audio else {}
@@ -179,10 +188,18 @@ class PygameBackend(Backend):
                     events.append(("enter",))
                 elif ev.key == pg.K_BACKSPACE:
                     events.append(("back",))
-                elif ev.unicode and len(ev.unicode) == 1 and ev.unicode.isprintable():
+                elif (not self._text_input and ev.unicode
+                      and len(ev.unicode) == 1 and ev.unicode.isprintable()):
+                    # Physical-key text. When the soft keyboard is active we take
+                    # characters from TEXTINPUT instead (below) to avoid doubling.
                     char_ev = ("char", ev.unicode.upper())
                     events.append(char_ev)
                     scheme_events.append(char_ev)     # ButtonFire fires on a key
+            elif ev.type == self.pygame.TEXTINPUT and self._text_input:
+                # Soft-keyboard text (Android) during name entry.
+                for c in ev.text:
+                    if c.isprintable():
+                        events.append(("char", c.upper()))
             elif ev.type == self.pygame.MOUSEMOTION:
                 self._mouse = self._to_logical(ev.pos)
                 events.append(("move",) + self._mouse)
@@ -230,6 +247,21 @@ class PygameBackend(Backend):
         try:
             self.pygame.mouse.set_pos(self.off_x + int(x * self.scale),
                                       self.off_y + int(y * self.scale))
+        except Exception:
+            pass
+
+    def set_text_input(self, active):
+        """Show/hide the on-screen keyboard for name entry.  On Android this
+        pops the soft keyboard and routes typing through TEXTINPUT events; on
+        desktop it just toggles which events feed `char` (physical key vs
+        TEXTINPUT) and is otherwise a no-op."""
+        active = bool(active)
+        self._text_input = active
+        try:
+            if active:
+                self.pygame.key.start_text_input()
+            else:
+                self.pygame.key.stop_text_input()
         except Exception:
             pass
 

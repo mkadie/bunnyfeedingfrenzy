@@ -246,6 +246,7 @@ class Game:
 
     def _goto_title(self):
         self.name_buf = ""
+        self.be.set_text_input(False)      # ensure the soft keyboard is hidden
         self.phase = TITLE
 
     @staticmethod
@@ -387,6 +388,7 @@ class Game:
         highscores.put(self.tables, self.run_difficulty, self.run_advanced, table)
         highscores.save(self.tables)
         self.name_buf = ""
+        self.be.set_text_input(False)      # hide the soft keyboard
         self._show_gameover()
 
     def _show_gameover(self):
@@ -501,6 +503,7 @@ class Game:
         if highscores.qualifies(self._current_table(), self.score):
             self.name_buf = ""
             self.phase = ENTER_NAME
+            self.be.set_text_input(True)   # pop the soft keyboard (Android)
         else:
             self._show_gameover()
 
