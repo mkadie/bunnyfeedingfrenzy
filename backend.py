@@ -164,6 +164,8 @@ class PygameBackend(Backend):
     # -- input -------------------------------------------------------------
     def poll(self):
         events = []
+        scheme_events = []        # what the FIRE_MODE scheme sees (keys/mouse,
+                                  # NOT touch -- touch taps fire directly below)
         for ev in self.pygame.event.get():
             if ev.type == self.pygame.QUIT:
                 events.append(("quit",))
@@ -178,24 +180,37 @@ class PygameBackend(Backend):
                 elif ev.key == pg.K_BACKSPACE:
                     events.append(("back",))
                 elif ev.unicode and len(ev.unicode) == 1 and ev.unicode.isprintable():
-                    events.append(("char", ev.unicode.upper()))
+                    char_ev = ("char", ev.unicode.upper())
+                    events.append(char_ev)
+                    scheme_events.append(char_ev)     # ButtonFire fires on a key
             elif ev.type == self.pygame.MOUSEMOTION:
                 self._mouse = self._to_logical(ev.pos)
                 events.append(("move",) + self._mouse)
             elif ev.type == self.pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 self._mouse = self._to_logical(ev.pos)
-                events.append(("down",) + self._mouse)
+                down_ev = ("down",) + self._mouse
+                events.append(down_ev)
+                scheme_events.append(down_ev)         # ClickFire fires on a click
             elif ev.type == self.pygame.FINGERDOWN:
+                # A screen touch is ALWAYS tap-to-throw at the touched point,
+                # whatever FIRE_MODE is set to -- fire directly here rather than
+                # routing the touch through the fire scheme (no drag/lift).  The
+                # "down" still goes out so on-screen buttons respond to taps.
+                # Tilt mode is the exception: it aims by sensor and fires via its
+                # own voice/autofire scheme, so a stray touch must not throw.
                 self._mouse = self._to_logical(self._finger_pos(ev))
                 events.append(("move",) + self._mouse)
-                events.append(("down",) + self._mouse)   # tap = throw at this point
+                events.append(("down",) + self._mouse)
+                if self._aim.name != "tilt":
+                    events.append(("fire",) + self._mouse)
             elif ev.type == self.pygame.FINGERMOTION:
                 self._mouse = self._to_logical(self._finger_pos(ev))
                 events.append(("move",) + self._mouse)
         # Active aim scheme drives the aim point (pointer passthrough, or tilt).
         self._mouse = self._aim.update(self._dt, self._mouse)
-        # Active fire scheme turns raw input + the aim point into fire events.
-        for (fx, fy) in self._fire.process(events, self._mouse, self._dt):
+        # Active fire scheme turns key/mouse input + the aim point into fires
+        # (touch taps already fired above, so they're excluded here).
+        for (fx, fy) in self._fire.process(scheme_events, self._mouse, self._dt):
             events.append(("fire", int(fx), int(fy)))
         return events
 

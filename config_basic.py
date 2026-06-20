@@ -10,11 +10,10 @@ reads it all as `import config as cfg`.
 # --------------------------------------------------------------------------
 # Input mode
 # --------------------------------------------------------------------------
-# How the player aims and fires.  Only "mouse" is implemented today; the others
-# are on the roadmap as we port to the T-Rex Talker Stim (RP2350) and then to
-# Android / iOS:
+# How the player aims and fires.
 #   "mouse"     -- desktop mouse
-#   "touch"     -- touchscreen: tap aims, lift throws (Android)
+#   "touch"     -- touchscreen: TAP THROWS a carrot at the touched point
+#                  (no drag/lift), whatever FIRE_MODE is set to (Android)
 #   "tilt"      -- tilt-to-aim via accelerometer (Android/Stim); fire with the
 #                  "Pew" voice mode or autofire.  Passes through to the pointer
 #                  on machines without a sensor.
