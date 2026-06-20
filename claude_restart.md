@@ -23,12 +23,21 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 | Game (desktop) | ✅ Complete and working |
 | Android build | ✅ Builds on THIS Linux box — debug APK built 2026-06-20 (`~/bff/android/bin/*-debug.apk`); signed AAB via `./android/build_aab.sh` |
 | Play Store | ✅ App created, internal testing track active |
-| App on device | ❌ Crashes immediately on Pixel 10 Pro — **root cause unknown** |
-| ADB debugging | ⏳ Debug APK ready to install; no device connected yet. Install + logcat next (see §5) |
-| Git | ✅ Android merge + desktop changes committed & pushed (`3caf873`); working tree clean |
+| App on device | ✅ **FIXED 2026-06-20** — debug APK boots to the title screen and plays on a Pixel 10 Pro (was: instant crash on launch) |
+| ADB debugging | ✅ Confirmed via `adb install` + logcat + screencap (see §5) |
+| Git | ✅ Committed & pushed: pygame-ce fix (`4056e2a`), build-gotcha docs (`2a94137`), Android merge (`3caf873`) |
 
-**Primary task**: Connect Android phone via ADB, capture logcat, diagnose and
-fix the crash.
+**Primary task**: Re-upload to Play Store. Build a SIGNED release AAB with the
+pygame-ce fix and ship it to the internal-testing track (needs the upload
+keystore — see §1/§3). The desktop-vs-device crash is resolved.
+
+> **Launch crash root cause + fix (resolved).** Upstream pygame 2.1.x's Android
+> Setup omitted the `simd_*_avx2.c` sources that *define* `pg_has_avx2` from the
+> `surface` module → `dlopen: cannot locate symbol "pg_has_avx2"` → app died.
+> Fixed by building **pygame-ce 2.4.1** (PyPI sdist) in the local recipe, plus
+> `MAC_ARCH=arm64` to suppress the x86-only `-mavx2` flag pygame-ce's setup.py
+> wrongly added when cross-compiling for ARM. See
+> `android/local_recipes/pygame/__init__.py` for the full write-up.
 
 > The desktop/Android merge was tested in mouse mode on this machine and pushed
 > to `origin/main` on 2026-06-20.  Latest desktop changes in the merge:
@@ -157,32 +166,62 @@ echo "target=android-35" > \
 
 buildozer preserves this file on subsequent builds.
 
-See `android/BUILD_HANDOFF.md` for the full explanation of all 5 build fixes.
+### Fix C — pygame-ce + `-mavx2` (the on-device launch crash)
+
+Already baked into `android/local_recipes/pygame/__init__.py`; listed here so a
+fresh machine knows why the recipe looks the way it does:
+- The recipe builds **pygame-ce 2.4.1** (PyPI sdist), not upstream pygame 2.1.x.
+  Upstream's Android Setup omits the `simd_*_avx2.c` sources that define
+  `pg_has_avx2`, so `surface.so` fails to `dlopen` on ARM and the app dies on
+  launch.
+- It sets `MAC_ARCH=arm64` in `get_recipe_env` so pygame-ce's setup.py does NOT
+  add the x86-only `-mavx2` flag (it keys off the build host's arch, not the
+  target → `clang: unsupported option '-mavx2' for aarch64` otherwise).
+- To rebuild just pygame after a recipe change (no full clean): `rm -rf` the
+  per-build `build/other_builds/pygame`, `build/python-installs/*/*/pygame`, and
+  `dists/bunnyfeedingfrenzy`, then re-run the build.
+
+See `android/BUILD_HANDOFF.md` for the full explanation of all build fixes.
 
 ---
 
-## 5. ADB crash debugging (primary task)
+## 5. ADB install + on-device verification (crash RESOLVED)
 
-The app crashes immediately on a Pixel 10 Pro.  Steps to diagnose:
+The launch crash is fixed (see §2 / Fix C). This is the verified procedure to
+install a debug APK and confirm it runs.  USB worked fine on this Linux box
+(plug in, accept the "Allow USB debugging?" prompt on the phone):
 
 ```bash
-# Wireless ADB (no USB passthrough issues on Linux)
-# Phone: Settings → Developer options → Wireless debugging
-# Tap "Pair device with pairing code":
-adb pair <ip>:<pair-port>         # enter 6-digit code when prompted
-# Back on main Wireless debugging screen, note the IP:port shown there:
-adb connect <ip>:<connect-port>
-adb devices                       # confirm device listed
+PKG=com.tssfaa.bunnyfeedingfrenzy
+APK=~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-debug.apk
+adb devices                                   # phone shows as `device`
 
-# Capture crash log while launching the app on phone:
-adb logcat | grep -E "python|pygame|bunnyfeed|AndroidRuntime|FATAL|signal"
+# A debug-signed APK can't overwrite the Play (release-signed) install:
+#   INSTALL_FAILED_UPDATE_INCOMPATIBLE -> uninstall first, then install.
+adb uninstall "$PKG" 2>/dev/null
+adb install "$APK"
+
+adb logcat -c
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1   # launch
+adb logcat -d > ~/run.log                     # dump; python stdout is tag `python`
+adb exec-out screencap -p > ~/shot.png        # visual proof it rendered
+
+# Wireless ADB alternative (Settings -> Developer options -> Wireless debugging):
+#   adb pair <ip>:<pair-port>   (enter 6-digit code) ; adb connect <ip>:<connect-port>
 ```
 
-Common causes to look for in the log:
-- Import errors (missing module, incompatible code path)
-- `signal 11 (SIGSEGV)` — native crash in SDL2 or pygame
-- `signal 6 (SIGABRT)` — assert / abort in native lib
-- Python traceback lines starting with `File`
+Gotchas:
+- **Keep the screen awake.** SDL pauses the app when the screen locks, which
+  stalls Python output mid-startup (looks like a hang; it isn't).
+- First launch unpacks the whole `_python_bundle` (numpy + pygame) to private
+  storage — takes a few seconds before `main.py` runs.
+- The pygame text banner isn't routed to logcat in this p4a config; a screenshot
+  of the title/GAME-OVER screen is the real proof (rendering needs
+  display/surface/font/image/draw all working).
+
+If a future build crashes again, look for: `cannot locate symbol` (recipe/link
+issue), `signal 11 (SIGSEGV)`, `signal 6 (SIGABRT)`, or Python `Traceback` lines
+under the `python` tag.
 
 ---
 

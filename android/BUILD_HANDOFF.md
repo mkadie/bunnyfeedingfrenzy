@@ -17,11 +17,12 @@ internal-testing track.
 - **Upload keystore**: `~/bff/android/bff-upload.keystore` (env vars
   `P4A_RELEASE_KEYSTORE`, `_KEYSTORE_PASSWD`, `_KEYALIAS`, `_KEYALIAS_PASSWD`).
 
-## Current state — BUILD IS WORKING ✓
-The `buildozer android release` pipeline fully succeeds.  `~/bff/android/bin/`
-contains a 44 MB `bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab`.
-To get the **signed** AAB for Play Store upload run `./build_aab.sh` (reads
-keystore at `~/bff/android/bff-upload.keystore`, prompts for passwords).
+## Current state — BUILD WORKS *AND RUNS ON DEVICE* ✓
+The `buildozer android {debug,release}` pipeline fully succeeds, and the app now
+**runs on a Pixel 10 Pro** (boots to the title screen and plays) — the earlier
+instant-launch crash is fixed (see fix #2 below: switched to pygame-ce).
+For Play upload, `./build_aab.sh` produces the **signed** AAB (reads the keystore
+at `~/bff/android/bff-upload.keystore`, prompts for passwords).
 
 ### Fixes required (already in repo)
 All of these are committed; the spec + local recipe are the source of truth.
@@ -30,14 +31,27 @@ All of these are committed; the spec + local recipe are the source of truth.
    `hostpython3` to 3.14.2 and validates it matches `python3`; must add
    `hostpython3==3.11.5` alongside `python3==3.11.5` in `requirements`.
 
-2. **pygame 2.1.0 Cython output is Python-3.10-ABI-only** — `src_c/_sdl2/sdl2.c`
-   uses removed/renamed symbols (`PyCode_New` argc, `PyFrameObject` layout,
-   `CO_NOFREE`, `recursion_depth`).  Fix: local recipe that bumps pygame to
-   **2.1.3** (which regenerated the Cython output for Python 3.11).
-   Located at `android/local_recipes/pygame/__init__.py`;
-   activated via `p4a.local_recipes = ./local_recipes` in the spec.
+2. **Use pygame-ce 2.4.1, not upstream pygame** — TWO reasons, both in the local
+   recipe (`android/local_recipes/pygame/__init__.py`, activated via
+   `p4a.local_recipes = ./local_recipes`):
+   a. **On-device crash.** Upstream pygame 2.1.x's `Setup.Android.SDL2.in` builds
+      the `surface` module without the `simd_*_avx2.c` sources that *define*
+      `pg_has_avx2` (surface_fill.c only references it) → on ARM `surface.so`
+      fails to `dlopen`: *cannot locate symbol "pg_has_avx2"* → every pygame
+      submodule fails → `pygame.display` unavailable → app dies on launch.
+      pygame-ce compiles the SIMD sources into surface/transform, so the symbol
+      is self-contained.  (Upstream 2.1.0 also had a Python-3.10-only Cython ABI
+      problem; pygame-ce 2.4.1's sdist ships Cython-3.0.0 `_sdl2/*.c`, ABI-safe.)
+   b. **`-mavx2` cross-compile bug.** pygame-ce's setup.py adds the x86-only
+      `-mavx2` to the AVX2 files based on `platform.machine()` — the x86_64 BUILD
+      HOST, not the aarch64 target → `clang: unsupported option '-mavx2'`.  Fix:
+      set `MAC_ARCH=arm64` in `get_recipe_env()` (trips pygame-ce's existing
+      macOS-arm guard, suppressing `-mavx2`; the AVX2 files still compile and
+      export `pg_has_avx2` returning 0).
+   We pull the **PyPI sdist** (pre-generated `_sdl2/*.c`), not the GitHub archive
+   (which ships only `.pyx` and would need a Cython 3 step).
 
-3. **setuptools 82 broke distutils** — pygame 2.1.3 `setup.py` relies on
+3. **setuptools 82 broke distutils** — pygame's Setup-based `setup.py` relies on
    `CCompiler.dry_run` and module-level `distutils.ccompiler.spawn`, both
    removed in setuptools 80+.  Fix: `SETUPTOOLS_USE_DISTUTILS=stdlib` in the
    local recipe's `get_recipe_env()`.
