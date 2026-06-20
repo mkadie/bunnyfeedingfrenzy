@@ -29,16 +29,16 @@ android.numeric_version = 4
 # TILT aim).  For the "Pew" VOICE fire mode add `audiostream` here too (the live
 # mic source on Android) -- see README_BUILD.md.
 #
-# Python is PINNED to 3.11 and hostpython3 must match.  pygame 2.1.0 includes
-# longintrepr.h which moved from Include/ to Include/cpython/ in CPython 3.11;
-# the local_recipes/pygame override injects a forwarding stub to fix this.
+# Python is PINNED to 3.11 and hostpython3 must match.  The local_recipes/pygame
+# override builds pygame-ce 2.4.1 (the stock p4a recipe's pygame 2.1.0 crashes on
+# launch with an undefined `pg_has_avx2` symbol -- see local_recipes/pygame).
 # numpy 2.3.0 requires Python >= 3.11 to build, so 3.10.x is not an option.
 requirements = python3==3.11.5,hostpython3==3.11.5,pygame,numpy,plyer
 # add audiostream for voice fire:
 #   requirements = python3==3.11.5,hostpython3==3.11.5,pygame,numpy,plyer,audiostream
 
-# Local recipe overrides p4a's bundled pygame to inject a longintrepr.h stub
-# so it compiles with Python 3.11 (where that header moved to cpython/).
+# Local recipe overrides p4a's bundled pygame to build pygame-ce 2.4.1 instead
+# of upstream pygame 2.1.0 (fixes the on-device dlopen/pg_has_avx2 crash).
 p4a.local_recipes = ./local_recipes
 
 orientation = landscape
