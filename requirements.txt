@@ -1,0 +1,6 @@
+# Desktop (Windows) host dependencies.
+# The embedded RP2350 / CircuitPython port needs NEITHER of these -- it uses
+# displayio + audiopwmio instead and only reimplements backend.py + main.py.
+pygame-ce>=2.5
+numpy>=1.24        # desktop chiptune sound synthesis only
+sounddevice>=0.5  # OPTIONAL: only for FIRE_MODE = "voice" (mic-to-fire) on desktop

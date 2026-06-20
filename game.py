@@ -1,0 +1,908 @@
+"""
+Bunny Feeding Frenzy -- game state machine and rendering.
+
+Owns the rules: spawning bunnies from the bushes (up to `level` at once),
+throwing the carrot, feeding / escaping, scoring, levels (cleared by count
+and/or a countdown timer), lives, and the title / game-over screens.  Talks to
+the world only through a Backend.
+"""
+
+import math
+import random
+import webbrowser
+
+import config as cfg
+import pixelart as art
+import highscores
+import sponsors
+from entities import Bunny, Carrot, Bush, BUNNY_W, BUNNY_H
+
+GAMEOVER_LOCK_TIME = 5.0      # min seconds on the end screen before a new game
+
+# Background colours
+SKY = (150, 205, 235)
+SKY_LOW = (190, 225, 245)
+GROUND = (110, 175, 75)
+GROUND_DK = (90, 150, 60)
+GROUND_GOLD = (224, 188, 70)      # grass during double points
+GROUND_GOLD_DK = (196, 158, 48)
+DIRT = (150, 120, 80)
+LAUNCH_BG = (92, 148, 62)   # single clean strip the player's carrot rests on
+
+# R.O.A.R. brand palette (from the flyer)
+MAGENTA = (230, 18, 122)
+INK = (25, 25, 30)
+RAINBOW = [(228, 3, 3), (255, 140, 0), (255, 237, 0),
+           (0, 145, 70), (0, 90, 220), (118, 20, 140)]
+
+# Game phases
+(TITLE, PLAYING, PAUSED, CONFIRM_QUIT, ENTER_NAME, GAMEOVER, CONFIG,
+ CREDITS) = range(8)
+
+# Clickable rects (x, y, w, h), logical pixels.
+BTN_MENU = (2, 2, 18, 14)        # top-left: back to start (with confirm)
+BTN_PAUSE = (22, 2, 18, 14)      # top-left: pause
+BTN_QUIT = (130, 120, 60, 20)    # on the PAUSED overlay
+BTN_YES = (92, 116, 60, 22)      # on the CONFIRM_QUIT overlay
+BTN_NO = (168, 116, 60, 22)
+BTN_SAVE = (90, 98, 140, 22)     # on the ENTER_NAME overlay (inactive until typed)
+BTN_SETTINGS = (58, 122, 92, 16)     # on the TITLE screen
+BTN_CREDITS = (170, 122, 92, 16)     # on the TITLE screen
+BTN_RETURN = (10, 6, 74, 18)         # on the CREDITS page
+# CONFIG screen
+DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 36, 18, 44, 4
+BTN_MOUSE = (74, 90, 76, 17)
+BTN_TOUCH = (170, 90, 76, 17)
+BTN_ADV_ON = (74, 124, 76, 17)
+BTN_ADV_OFF = (170, 124, 76, 17)
+BTN_BACK = (130, 188, 64, 22)
+# FIRE selector: label -> FIRE_MODE value
+FIRE_OPTIONS = [("TAP", "click"), ("HOLD", "dwell"),
+                ("VOICE", "voice"), ("AUTO", "continuous")]
+FIRE_BTN_Y, FIRE_BTN_W, FIRE_BTN_H, FIRE_BTN_GAP = 158, 62, 17, 5
+# Cloud weapons (x, y, w, h) -- sleep on the left, rain on the right
+SLEEP_CLOUD = (16, 22, 46, 26)
+RAIN_CLOUD = (320 - 16 - 46, 22, 46, 26)
+
+
+class Game:
+    def __init__(self, backend):
+        self.be = backend
+        self.bushes = self._make_bushes()
+        self.tables = highscores.load()
+        self.name_buf = ""
+        self.quit_requested = False    # set when the player exits from the title
+        self._link_rect = None         # clickable TSSFAA.com link (set while drawn)
+        self.sponsors = sponsors.load()
+        self.scroll_t = 0.0            # ever-advancing clock for marquees/credits
+        self.reset()
+
+    # -- setup -------------------------------------------------------------
+    def _make_bushes(self):
+        n = max(1, cfg.NUM_BUSHES)
+        margin = 30
+        span = cfg.SCREEN_W - 2 * margin
+        bushes = []
+        for i in range(n):
+            x = margin + (span * (i + 0.5) / n)
+            bushes.append(Bush(int(x)))
+        return bushes
+
+    def reset(self):
+        self._new_game()
+        self.phase = TITLE
+
+    def start(self):
+        self._new_game()
+        self.phase = PLAYING
+        self.start_grace = 0.2        # swallow the fire from the starting click
+        # Park the aim cursor on the action so assistive-device users begin
+        # pointed at where the bunnies appear.
+        self.be.set_pointer(*cfg.bunny_area_center())
+        self.be.play("start")
+
+    def _new_game(self):
+        self.score = 0
+        self.lives = cfg.START_LIVES
+        self.level = 1
+        self.fed = 0                  # total fed (for the game-over stats)
+        self.level_fed = 0            # fed during the current level
+        # Which high-score table this run belongs to (locked in at game start).
+        self.run_difficulty = cfg.DIFFICULTY
+        self.run_advanced = bool(cfg.ADVANCED_BUNNIES)
+        self.level_time_left = cfg.LEVEL_TIME
+        self.bunnies = []
+        self.carrot = None
+        self.spawn_timer = 0.6        # short lead-in before the first bunny
+        self.flash = 0.0              # brief screen feedback timer
+        self.reprieve = 0.0           # breather after a life lost (field cleared)
+        # Cloud power-ups
+        self.rain_ready = False       # charged by feeding a blue bunny
+        self.sleep_ready = False      # charged by feeding a purple bunny
+        self.rain_timer = 0.0         # rain-of-carrots active countdown
+        self.sleep_timer = 0.0        # bunnies-frozen countdown
+        self.sleep_flash = 0.0        # purple screen-flash countdown
+        self.double_timer = 0.0       # double-points countdown (gold bunny)
+        self.double_mult = 1          # current points multiplier (stacks via gold)
+        self.start_grace = 0.0        # brief no-fire window after (re)entering play
+        self.gameover_lock = 0.0      # min time on the end screen before restart
+        self.be.stop_music()
+
+    # -- main update -------------------------------------------------------
+    def update(self, dt, events):
+        for ev in events:
+            self._handle_event(ev)
+
+        self.scroll_t += dt
+        if self.flash > 0:
+            self.flash = max(0.0, self.flash - dt)
+        if self.sleep_flash > 0:
+            self.sleep_flash = max(0.0, self.sleep_flash - dt)
+        if self.gameover_lock > 0:
+            self.gameover_lock = max(0.0, self.gameover_lock - dt)
+
+        if self.phase != PLAYING:     # TITLE / PAUSED / CONFIRM_QUIT / etc freeze
+            return
+
+        if self.start_grace > 0:               # no-fire window after entering play
+            self.start_grace = max(0.0, self.start_grace - dt)
+
+        frozen = self.sleep_timer > 0          # Sleep cloud: bunnies frozen
+        if frozen:
+            self.sleep_timer = max(0.0, self.sleep_timer - dt)
+
+        if self.rain_timer > 0:                # rain is just the falling-carrot visual now
+            self.rain_timer = max(0.0, self.rain_timer - dt)
+
+        if self.double_timer > 0:              # gold bunny: (stacking) double points
+            self.double_timer = max(0.0, self.double_timer - dt)
+            if self.double_timer == 0:
+                self.double_mult = 1
+                self.be.stop_music()
+
+        if self.reprieve > 0:
+            # Post-life breather: field is clear, hold spawns and the level timer.
+            self.reprieve -= dt
+            if self.reprieve <= 0:
+                self.reprieve = 0.0
+                self.spawn_timer = 0.0   # bring the next bunny on promptly
+        elif not frozen:
+            self.level_time_left -= dt
+            self._update_spawning(dt)
+
+        # Bunnies (frozen ones skip movement; eating/floating still animate).
+        for b in self.bunnies:
+            if frozen and b.state in (Bunny.EMERGING, Bunny.HOPPING, Bunny.REARING):
+                continue
+            prev = b.state
+            b.update(dt)
+            if prev == Bunny.EATING and b.state == Bunny.FLOATING:
+                self.be.play("happy")
+        gone = [b for b in self.bunnies if b.state == Bunny.GONE]
+        for b in gone:
+            self.bunnies.remove(b)
+        for b in gone:
+            if b.outcome == "escaped" and self.phase == PLAYING:
+                self._on_life_lost()
+
+        # Carrot.
+        if self.carrot is not None:
+            self.carrot.update(dt)
+            if self.carrot.done:
+                self._resolve_carrot()
+                self.carrot = None
+
+        if self.reprieve == 0 and not frozen:
+            self._maybe_level_up()
+
+    # -- input routing -----------------------------------------------------
+    def _handle_event(self, ev):
+        kind = ev[0]
+        if kind == "down":
+            self._on_click(ev[1], ev[2])
+        elif kind == "fire":
+            self._on_fire(ev[1], ev[2])
+        elif kind == "escape":
+            self._on_escape_key()
+        elif self.phase == CONFIRM_QUIT:
+            if kind == "char" and ev[1] == "Y":
+                self._goto_title()
+            elif kind == "char" and ev[1] == "N":
+                self.phase = PLAYING
+        elif self.phase == ENTER_NAME:
+            self._on_name_key(ev)
+        elif kind == "char" and ev[1] == " " and self.phase in (PLAYING, PAUSED):
+            self._toggle_pause()
+
+    def _on_escape_key(self):
+        if self.phase == TITLE:
+            self.quit_requested = True
+        elif self.phase in (PLAYING, PAUSED):
+            self.phase = CONFIRM_QUIT
+        elif self.phase == CONFIRM_QUIT:
+            self.phase = PLAYING           # Esc cancels the prompt
+        elif self.phase in (ENTER_NAME, GAMEOVER, CONFIG, CREDITS):
+            self._goto_title()
+
+    def _toggle_pause(self):
+        if self.phase == PLAYING:
+            self.phase = PAUSED
+        elif self.phase == PAUSED:
+            self._resume_playing()
+
+    def _resume_playing(self):
+        """Enter PLAYING with a brief grace so the triggering click/tap doesn't
+        also throw a carrot."""
+        self.phase = PLAYING
+        self.start_grace = 0.2
+
+    def _goto_title(self):
+        self.name_buf = ""
+        self.phase = TITLE
+
+    @staticmethod
+    def _in(rect, x, y):
+        rx, ry, rw, rh = rect
+        return rx <= x <= rx + rw and ry <= y <= ry + rh
+
+    def _on_click(self, x, y):
+        # The TSSFAA.com credit link (shown on title / game-over / name-entry).
+        if self._link_rect is not None and self._in(self._link_rect, x, y):
+            try:
+                webbrowser.open("https://tssfaa.com")
+            except Exception:
+                pass
+            return
+        if self.phase == TITLE:
+            if self._in(BTN_SETTINGS, x, y):
+                self.phase = CONFIG
+            elif self._in(BTN_CREDITS, x, y):
+                self.phase = CREDITS
+            else:
+                self.start()
+            return
+        if self.phase == CREDITS:
+            if self._in(BTN_RETURN, x, y):
+                self.phase = TITLE
+            return
+        if self.phase == GAMEOVER:
+            if self.gameover_lock <= 0:        # locked for the first few seconds
+                self.start()
+            return
+        if self.phase == CONFIG:
+            for i in range(5):
+                if self._in(self._diff_cell(i), x, y):
+                    cfg.set_difficulty(i + 1)
+                    return
+            for i, (_, mode) in enumerate(FIRE_OPTIONS):
+                if self._in(self._fire_btn(i), x, y):
+                    cfg.set_fire_mode(mode)
+                    self.be.rebuild_fire_scheme()
+                    return
+            if self._in(BTN_MOUSE, x, y):
+                cfg.set_mode("mouse")
+            elif self._in(BTN_TOUCH, x, y):
+                cfg.set_mode("touch")
+            elif self._in(BTN_ADV_ON, x, y):
+                cfg.set_advanced_bunnies(True)
+            elif self._in(BTN_ADV_OFF, x, y):
+                cfg.set_advanced_bunnies(False)
+            elif self._in(BTN_BACK, x, y):
+                self.phase = TITLE
+            return
+        if self.phase == ENTER_NAME:
+            # Only the SAVE button records, and only once a name is entered --
+            # so a stray click can never skip the entry with an empty name.
+            if self.name_buf and self._in(BTN_SAVE, x, y):
+                self._submit_name()
+            return
+        if self.phase == CONFIRM_QUIT:
+            if self._in(BTN_YES, x, y):
+                self._goto_title()
+            elif self._in(BTN_NO, x, y):
+                self._resume_playing()
+            return
+        if self.phase == PAUSED:
+            if self._in(BTN_QUIT, x, y):
+                self.phase = CONFIRM_QUIT
+            else:
+                self._resume_playing()     # tap anywhere else resumes
+            return
+        # PLAYING -- a raw click only works the HUD buttons; the actual throw
+        # arrives as a ("fire", ...) event from the active fire scheme.
+        if self._in(BTN_PAUSE, x, y):
+            self._toggle_pause()
+        elif self._in(BTN_MENU, x, y):
+            self.phase = CONFIRM_QUIT
+
+    def _on_fire(self, x, y):
+        """Throw a carrot toward (x, y) -- driven by the FIRE_MODE scheme."""
+        if self.phase != PLAYING or self.reprieve > 0 or self.start_grace > 0:
+            return
+        if self._in(BTN_PAUSE, x, y) or self._in(BTN_MENU, x, y):
+            return                         # don't throw when aiming at a button
+        # Pressing a charged cloud triggers its power-up instead of throwing.
+        # (Guarded against re-firing while the effect is still running.)
+        if self._powerups_active():
+            if self.rain_ready and self.rain_timer <= 0 and self._in(RAIN_CLOUD, x, y):
+                self._activate_rain()
+                return
+            if self.sleep_ready and self.sleep_timer <= 0 and self._in(SLEEP_CLOUD, x, y):
+                self._activate_sleep()
+                return
+        if self.carrot is None:            # one carrot in flight at a time
+            launch = (cfg.SCREEN_W / 2, cfg.SCREEN_H - 3)
+            self.carrot = Carrot(launch, (x, y), cfg.carrot_flight_time(self.level))
+            self.be.play("throw")
+
+    def _activate_rain(self):
+        self.rain_ready = False
+        self.rain_timer = cfg.RAIN_TIME
+        # Feed every bunny present, once (the timer just drives the carrot rain).
+        for b in list(self.bunnies):
+            if b.feedable():
+                self._feed(b)
+        self.be.play("happy")
+
+    def _activate_sleep(self):
+        self.sleep_ready = False
+        self.sleep_timer = cfg.SLEEP_TIME
+        self.sleep_flash = 0.6             # two purple pulses
+        self.be.play("level")
+
+    # -- name entry --------------------------------------------------------
+    def _on_name_key(self, ev):
+        if ev[0] == "char":
+            ch = ev[1]
+            if ch in highscores.VALID_CHARS and len(self.name_buf) < cfg.HIGHSCORE_NAME_LEN:
+                self.name_buf += ch
+        elif ev[0] == "back":
+            self.name_buf = self.name_buf[:-1]
+        elif ev[0] == "enter":
+            if self.name_buf:                 # ignore Enter on an empty name
+                self._submit_name()
+
+    def _current_table(self):
+        return highscores.get(self.tables, self.run_difficulty, self.run_advanced)
+
+    def _submit_name(self):
+        table = highscores.insert(self._current_table(), self.name_buf, self.score)
+        highscores.put(self.tables, self.run_difficulty, self.run_advanced, table)
+        highscores.save(self.tables)
+        self.name_buf = ""
+        self._show_gameover()
+
+    def _show_gameover(self):
+        self.phase = GAMEOVER
+        self.gameover_lock = GAMEOVER_LOCK_TIME
+
+    # -- spawning ----------------------------------------------------------
+    def _occupied(self):
+        """Bunnies actively on the field (a fed/floating one frees its slot)."""
+        return sum(1 for b in self.bunnies if b.feedable())
+
+    def _update_spawning(self, dt):
+        if self._occupied() < cfg.target_concurrent(self.level):
+            self.spawn_timer -= dt
+            if self.spawn_timer <= 0:
+                bush = random.choice(self.bushes)
+                self.bunnies.append(
+                    Bunny(bush.cx, bush.y, self.level, self._roll_color()))
+                self.spawn_timer = cfg.stagger_interval(self.level)
+
+    def _powerups_active(self):
+        return cfg.ADVANCED_BUNNIES and self.level >= cfg.POWERUP_MIN_LEVEL
+
+    def _roll_color(self):
+        if not self._powerups_active():
+            return "normal"
+        # Decide whether to make a coloured bunny; if its cloud is already full,
+        # it becomes GOLD instead (feeding gold = double points, which stacks).
+        if random.random() < cfg.PURPLE_CHANCE:
+            return "gold" if self.sleep_ready else "purple"
+        if random.random() < cfg.BLUE_CHANCE:
+            return "gold" if self.rain_ready else "blue"
+        if random.random() < cfg.RAINBOW_CHANCE:
+            return "rainbow"
+        return "normal"
+
+    def _free_slot_soon(self):
+        """A slot opened up (feed/escape).  Only short-circuit the spawn timer
+        when the field is now EMPTY -- if other bunnies are still around, let
+        the normal stagger timer run out before the next one appears."""
+        if self._occupied() == 0:
+            self.spawn_timer = min(self.spawn_timer, cfg.RESPAWN_DELAY)
+
+    # -- carrot / feeding --------------------------------------------------
+    def _resolve_carrot(self):
+        lx, ly = self.carrot.landing()
+        # "Close enough" aid widens the hit radius, shrinking each level to 0.
+        r = cfg.CARROT_HIT_RADIUS + cfg.close_enough(self.level)
+        target, best = None, r * r
+        for b in self.bunnies:
+            if not b.feedable():
+                continue
+            bx, by = b.center()
+            d = (lx - bx) ** 2 + (ly - by) ** 2
+            if d <= best:
+                best, target = d, b
+        if target is not None:
+            self._feed(target)
+        else:
+            # Wasted carrot.
+            self.be.play("miss")
+            if cfg.MISS_PENALTY:
+                self.score = max(cfg.SCORE_MIN, self.score - cfg.MISS_PENALTY)
+
+    def _feed(self, bunny):
+        pts = bunny.feed()
+        if self.double_timer > 0:
+            pts *= self.double_mult
+        self.score += pts
+        self.fed += 1
+        self.level_fed += 1
+        # Special bunnies: blue/purple charge clouds, rainbow grants a life,
+        # gold turns on (stacking) double points.
+        if cfg.ADVANCED_BUNNIES:
+            if bunny.color == "blue":
+                self.rain_ready = True
+            elif bunny.color == "purple":
+                self.sleep_ready = True
+            elif bunny.color == "rainbow":
+                self.lives = min(cfg.LIVES_MAX, self.lives + cfg.RAINBOW_BONUS_LIVES)
+            elif bunny.color == "gold":
+                # Stack: another gold while active multiplies the multiplier.
+                self.double_mult = (self.double_mult * cfg.DOUBLE_POINTS_MULT
+                                    if self.double_timer > 0 else cfg.DOUBLE_POINTS_MULT)
+                self.double_timer = cfg.DOUBLE_POINTS_TIME
+                self.be.play_music()
+        self.be.play("eat")
+        self._free_slot_soon()
+
+    def _on_life_lost(self):
+        self.lives -= 1
+        self.flash = 0.25
+        if self.lives <= 0:
+            self._end_game()
+        else:
+            self.be.play("escape")
+            # Clear the field and give the player a breather before bunnies return.
+            self.bunnies = []
+            self.carrot = None
+            self.reprieve = cfg.REPRIEVE_PAUSE
+            # Re-centre the aim cursor on the bunny area for the next wave.
+            self.be.set_pointer(*cfg.bunny_area_center())
+
+    def _end_game(self):
+        # Cancel any active power-up (and its looping music) on game over.
+        self.be.stop_music()
+        self.double_timer = 0.0
+        self.double_mult = 1
+        self.rain_timer = 0.0
+        self.sleep_timer = 0.0
+        self.sleep_flash = 0.0
+        self.be.play("gameover")
+        if highscores.qualifies(self._current_table(), self.score):
+            self.name_buf = ""
+            self.phase = ENTER_NAME
+        else:
+            self._show_gameover()
+
+    # -- levels ------------------------------------------------------------
+    def _maybe_level_up(self):
+        mode = cfg.level_advance_mode()
+        by_count = self.level_fed >= cfg.BUNNIES_PER_LEVEL
+        by_timer = self.level_time_left <= 0
+        if mode == "count":
+            advance = by_count
+        elif mode == "timer":
+            advance = by_timer
+        else:  # "first"
+            advance = by_count or by_timer
+        if advance:
+            self.level += 1
+            self.level_fed = 0
+            self.level_time_left = cfg.LEVEL_TIME
+            self.be.play("level")
+            self.flash = 0.25
+
+    # -- rendering ---------------------------------------------------------
+    def draw(self):
+        self._link_rect = None        # re-set each frame only while the credit shows
+        self._draw_background()
+        for bush in self.bushes:
+            self.be.blit(art.BUSH, bush.x, bush.y)
+        if self._powerups_active() and self.phase in (PLAYING, PAUSED, CONFIRM_QUIT):
+            self._draw_clouds()
+
+        # Draw back-to-front so nearer (lower) bunnies overlap correctly.
+        for b in sorted(self.bunnies, key=lambda b: b.y):
+            bx, by = b.draw_pos()
+            self.be.blit(b.sprite(), bx, by)
+            # Carrot poking out while eating, near the mouth.
+            if b.state == Bunny.EATING:
+                if b.facing > 0:
+                    mouth_x = bx + int(BUNNY_W * 0.62)
+                else:
+                    mouth_x = bx + int(BUNNY_W * 0.38) - art.CARROT.w
+                self.be.blit(art.CARROT, mouth_x, by + int(BUNNY_H * 0.34))
+
+        if self.carrot is not None:
+            cx, cy = self.carrot.draw_pos()
+            self.be.blit(self.carrot.sprite(), cx, cy)
+
+        if self.rain_timer > 0:
+            self._draw_rain()
+
+        self._draw_launcher()
+        if self.phase in (PLAYING, PAUSED, CONFIRM_QUIT):
+            self._draw_hud()
+            if self.phase == PLAYING and self.double_timer > 0:
+                self._shadow_text("x%d POINTS!" % self.double_mult,
+                                  cfg.SCREEN_W // 2, 40, size=16, color=(255, 226, 96))
+            if self.phase == PLAYING and self.reprieve > 0:
+                self._draw_ready()
+        if self.phase == TITLE:
+            self._draw_title()
+        elif self.phase == CREDITS:
+            self._draw_credits_page()
+        elif self.phase == CONFIG:
+            self._draw_config()
+        elif self.phase == PAUSED:
+            self._draw_pause()
+        elif self.phase == CONFIRM_QUIT:
+            self._draw_confirm()
+        elif self.phase == ENTER_NAME:
+            self._draw_enter_name()
+        elif self.phase == GAMEOVER:
+            self._draw_gameover()
+
+        # Sleep cloud: a faint freeze tint plus a twin purple pulse on activation.
+        if self.phase == PLAYING and self.sleep_timer > 0:
+            self.be.fill_rect_alpha(0, 0, cfg.SCREEN_W, cfg.SCREEN_H,
+                                    (120, 70, 180), 36)
+        if self.phase == PLAYING and self.sleep_flash > 0:
+            if (0.6 - self.sleep_flash) % 0.3 < 0.15:
+                self.be.fill_rect_alpha(0, 0, cfg.SCREEN_W, cfg.SCREEN_H,
+                                        (150, 60, 200), 150)
+
+        # Crosshair last, on top, with a dwell/voice charge ring when relevant.
+        px, py = self.be.pointer()
+        if self.phase == PLAYING:
+            charge = self.be.fire_charge()
+            if charge > 0:
+                self._charge_ring(px, py, charge)
+        self.be.crosshair(px, py)
+
+    def _draw_clouds(self):
+        rx, ry, rw, _ = RAIN_CLOUD
+        ready = self.rain_ready and self.rain_timer <= 0
+        self.be.blit(art.CLOUD_RAIN if self.rain_ready else art.CLOUD_OUTLINE, rx, ry)
+        self.be.text("RAIN", rx + rw // 2, ry + 27,
+                     (40, 90, 210) if self.rain_ready else (110, 120, 140),
+                     center=True, size=8, bold=self.rain_ready)
+        if ready:
+            self.be.text("TAP!", rx + rw // 2, ry - 9, (255, 226, 96),
+                         center=True, size=8, bold=True)
+        sx, sy, sw, _ = SLEEP_CLOUD
+        sready = self.sleep_ready and self.sleep_timer <= 0
+        self.be.blit(art.CLOUD_SLEEP if self.sleep_ready else art.CLOUD_OUTLINE, sx, sy)
+        self.be.text("SLEEP", sx + sw // 2, sy + 27,
+                     MAGENTA if self.sleep_ready else (110, 120, 140),
+                     center=True, size=8, bold=self.sleep_ready)
+        if sready:
+            self.be.text("TAP!", sx + sw // 2, sy - 9, (255, 226, 96),
+                         center=True, size=8, bold=True)
+
+    def _draw_rain(self):
+        elapsed = cfg.RAIN_TIME - self.rain_timer
+        for i in range(10):
+            x = (i * 31 + 13) % cfg.SCREEN_W
+            y = int((elapsed * 280 + i * 47) % (cfg.SCREEN_H + 30)) - 24
+            self.be.blit(art.CARROT, x, y)
+
+    def _charge_ring(self, x, y, frac):
+        n, r = 12, 10
+        for i in range(int(round(min(1.0, frac) * n))):
+            a = -math.pi / 2 + 2 * math.pi * i / n
+            self.be.fill_rect(x + int(round(math.cos(a) * r)) - 1,
+                              y + int(round(math.sin(a) * r)) - 1, 2, 2,
+                              (255, 230, 120))
+
+    def _draw_background(self):
+        horizon = cfg.ground_top_y()
+        # Sky gradient (two bands keep it cheap for the LCD).
+        self.be.fill_rect(0, 0, cfg.SCREEN_W, horizon // 2, SKY)
+        self.be.fill_rect(0, horizon // 2, cfg.SCREEN_W, horizon - horizon // 2, SKY_LOW)
+        # Ground -- turns gold while double points is active.
+        gold = self.double_timer > 0
+        grass = GROUND_GOLD if gold else GROUND
+        grass_dk = GROUND_GOLD_DK if gold else GROUND_DK
+        self.be.fill_rect(0, horizon, cfg.SCREEN_W, cfg.SCREEN_H - horizon, grass)
+        self.be.fill_rect(0, horizon, cfg.SCREEN_W, 2, grass_dk)
+        # A few darker grass streaks for texture.
+        for i in range(0, cfg.SCREEN_W, 24):
+            self.be.fill_rect(i + (i // 24 % 2) * 6, horizon + 10, 3, 1, grass_dk)
+        if self.flash > 0:
+            # subtle full-frame tint on level-up / life loss
+            pass
+
+    def _draw_launcher(self):
+        # The player's carrot, held centre-bottom, ready to throw.  It sits on a
+        # single clean colour strip (the reserved bottom margin) rather than a
+        # textured patch; bunnies stop at the top of this strip.
+        strip_h = cfg.BOTTOM_MARGIN
+        self.be.fill_rect(0, cfg.SCREEN_H - strip_h, cfg.SCREEN_W, strip_h, LAUNCH_BG)
+        x = cfg.SCREEN_W // 2 - art.CARROT.w // 2
+        y = cfg.SCREEN_H - art.CARROT.h - 2
+        self.be.blit(art.CARROT, x, y)
+
+    def _draw_hud(self):
+        # Top-left control buttons.
+        self._icon_button(BTN_MENU, "menu")
+        self._icon_button(BTN_PAUSE, "pause")
+        self.be.text("SCORE %d" % self.score, 44, 2, (30, 30, 40))
+        self.be.text("LV %d" % self.level, cfg.SCREEN_W // 2 - 12, 2, (30, 30, 40))
+        # Lives as little carrots, top-right.
+        for i in range(self.lives):
+            self.be.blit(art.CARROT, cfg.SCREEN_W - 14 - i * 12, 1)
+        # Level countdown bar (only when the timer can end the level).
+        if cfg.level_advance_mode() in ("timer", "first"):
+            self._draw_timer_bar()
+
+    def _draw_timer_bar(self):
+        frac = max(0.0, min(1.0, self.level_time_left / cfg.LEVEL_TIME))
+        bw, bh = 60, 3
+        bx = cfg.SCREEN_W // 2 - bw // 2
+        by = 12
+        self.be.fill_rect(bx - 1, by - 1, bw + 2, bh + 2, (40, 45, 55))
+        col = (120, 220, 120) if frac > 0.3 else (235, 120, 90)
+        self.be.fill_rect(bx, by, int(bw * frac), bh, col)
+
+    def _icon_button(self, rect, kind):
+        rx, ry, rw, rh = rect
+        self.be.fill_rect(rx, ry, rw, rh, (58, 68, 90))
+        self.be.fill_rect(rx + 1, ry + 1, rw - 2, rh - 2, (232, 236, 246))
+        ink = (58, 68, 90)
+        if kind == "pause":
+            self.be.fill_rect(rx + 5, ry + 3, 3, rh - 6, ink)
+            self.be.fill_rect(rx + rw - 8, ry + 3, 3, rh - 6, ink)
+        elif kind == "menu":            # hamburger = back to start
+            for k in range(3):
+                self.be.fill_rect(rx + 4, ry + 3 + k * 3, rw - 8, 2, ink)
+
+    def _rect_button(self, rect, label, color):
+        rx, ry, rw, rh = rect
+        self.be.fill_rect(rx, ry, rw, rh, color)
+        self.be.text(label, rx + rw // 2, ry + (rh - 9) // 2, (255, 255, 255),
+                     center=True, size=10, bold=True)
+
+    def _draw_ready(self):
+        cx = cfg.SCREEN_W // 2
+        self.be.fill_rect_alpha(0, 52, cfg.SCREEN_W, 28, (10, 12, 24), 120)
+        self._shadow_text("GET READY!", cx, 58, size=18, color=(255, 235, 120))
+
+    def _draw_pause(self):
+        cx = cfg.SCREEN_W // 2
+        self.be.fill_rect_alpha(0, 0, cfg.SCREEN_W, cfg.SCREEN_H, (10, 14, 28), 150)
+        self.be.text("PAUSED", cx, 60, (255, 255, 255), center=True, size=24, bold=True)
+        self.be.text("Tap anywhere or press SPACE to resume", cx, 96,
+                     (225, 228, 235), center=True, size=9)
+        self._rect_button(BTN_QUIT, "QUIT", MAGENTA)
+        self.be.text("(Esc also opens the quit menu)", cx, 150,
+                     (175, 180, 195), center=True, size=8)
+
+    def _draw_confirm(self):
+        cx = cfg.SCREEN_W // 2
+        self.be.fill_rect_alpha(0, 0, cfg.SCREEN_W, cfg.SCREEN_H, (10, 14, 28), 165)
+        self.be.text("QUIT TO MENU?", cx, 56, (255, 120, 120),
+                     center=True, size=20, bold=True)
+        self.be.text("Return to the start screen?", cx, 90,
+                     (228, 228, 235), center=True, size=10)
+        self._rect_button(BTN_YES, "YES (Y)", (70, 165, 95))
+        self._rect_button(BTN_NO, "NO (N)", MAGENTA)
+
+    @staticmethod
+    def _diff_cell(i):
+        total = 5 * DIFF_CELL_W + 4 * DIFF_GAP
+        sx = (cfg.SCREEN_W - total) // 2
+        return (sx + i * (DIFF_CELL_W + DIFF_GAP), DIFF_CELL_Y, DIFF_CELL_W, DIFF_CELL_H)
+
+    @staticmethod
+    def _fire_btn(i):
+        n = len(FIRE_OPTIONS)
+        total = n * FIRE_BTN_W + (n - 1) * FIRE_BTN_GAP
+        sx = (cfg.SCREEN_W - total) // 2
+        return (sx + i * (FIRE_BTN_W + FIRE_BTN_GAP), FIRE_BTN_Y, FIRE_BTN_W, FIRE_BTN_H)
+
+    def _draw_config(self):
+        self._panel(12, 216)
+        cx = cfg.SCREEN_W // 2
+        self.be.text("SETTINGS", cx, 14, (255, 255, 255), center=True, size=18, bold=True)
+
+        self.be.text("DIFFICULTY", cx, 31, MAGENTA, center=True, size=9, bold=True)
+        for i in range(5):
+            rx, ry, rw, rh = self._diff_cell(i)
+            sel = (i + 1) == cfg.DIFFICULTY
+            self.be.fill_rect(rx, ry, rw, rh, MAGENTA if sel else (66, 76, 98))
+            self.be.text(str(i + 1), rx + rw // 2, ry + rh // 2 - 6,
+                         (255, 255, 255), center=True, size=12, bold=True)
+        self.be.text("%d - %s  (higher = faster bunnies & levels)"
+                     % (cfg.DIFFICULTY, cfg.difficulty_name().upper()),
+                     cx, 64, (255, 226, 96), center=True, size=8, bold=True)
+
+        self.be.text("CONTROL", cx, 77, MAGENTA, center=True, size=9, bold=True)
+        self._rect_button(BTN_MOUSE, "MOUSE",
+                          MAGENTA if cfg.MODE == "mouse" else (66, 76, 98))
+        self._rect_button(BTN_TOUCH, "TOUCH",
+                          MAGENTA if cfg.MODE == "touch" else (66, 76, 98))
+
+        self.be.text("ADVANCED BUNNIES  (blue/purple + cloud power-ups)", cx, 111,
+                     MAGENTA, center=True, size=8, bold=True)
+        self._rect_button(BTN_ADV_ON, "ON",
+                          MAGENTA if cfg.ADVANCED_BUNNIES else (66, 76, 98))
+        self._rect_button(BTN_ADV_OFF, "OFF",
+                          (66, 76, 98) if cfg.ADVANCED_BUNNIES else MAGENTA)
+
+        self.be.text("FIRE  (how the carrot is thrown)", cx, 145,
+                     MAGENTA, center=True, size=8, bold=True)
+        for i, (label, mode) in enumerate(FIRE_OPTIONS):
+            self._rect_button(self._fire_btn(i), label,
+                              MAGENTA if cfg.FIRE_MODE == mode else (66, 76, 98))
+
+        self._rect_button(BTN_BACK, "BACK", (70, 165, 95))
+
+    def _draw_title(self):
+        cx = cfg.SCREEN_W // 2
+        # Full-screen happy bunny-with-carrot backdrop, then a dimming overlay.
+        b = art.TITLE_BUNNY
+        self.be.blit(b, (cfg.SCREEN_W - b.w) // 2, cfg.SCREEN_H - b.h)
+        self.be.fill_rect_alpha(0, 0, cfg.SCREEN_W, cfg.SCREEN_H, (18, 22, 38), 140)
+
+        self.be.text("BUNNY FEEDING", cx, 10, (255, 255, 255),
+                     center=True, size=18, bold=True)
+        self.be.text("FRENZY", cx, 30, (255, 226, 96), center=True, size=18, bold=True)
+        self._shadow_text("Aim with the mouse, click to throw a carrot.", cx, 58, size=9)
+        self._shadow_text("Feed the bunnies before they escape!", cx, 70, size=9)
+        if cfg.ASSISTIVE_MODE:
+            self._shadow_text("ASSIST MODE ON", cx, 86, size=9, color=(150, 240, 170))
+        self._button("CLICK TO START", cx, 98)
+        self._rect_button(BTN_SETTINGS, "SETTINGS", (66, 86, 120))
+        self._rect_button(BTN_CREDITS, "CREDITS", (120, 70, 110))
+        # Slightly darken behind the credit so it stays legible over the bunny.
+        self.be.fill_rect_alpha(0, 144, cfg.SCREEN_W, 68, (8, 10, 22), 120)
+        self._draw_credit(cx, 150)
+
+    def _draw_enter_name(self):
+        self._panel(18, 222)
+        cx = cfg.SCREEN_W // 2
+        self.be.text("NEW HIGH SCORE!", cx, 30, MAGENTA, center=True, size=18, bold=True)
+        self.be.text("Score: %d" % self.score, cx, 54, (240, 240, 240),
+                     center=True, size=11)
+        # Initial slots: filled chars + underscores, next slot highlighted.
+        n = cfg.HIGHSCORE_NAME_LEN
+        slot_w = 22
+        sx = cx - n * slot_w // 2
+        for i in range(n):
+            ch = self.name_buf[i] if i < len(self.name_buf) else "_"
+            col = (255, 255, 255) if i < len(self.name_buf) else (120, 130, 150)
+            if i == len(self.name_buf):
+                col = (255, 220, 120)
+            self.be.text(ch, sx + i * slot_w + slot_w // 2, 74,
+                         col, center=True, size=24, bold=True)
+        # SAVE button: inactive (grey) until at least one character is typed.
+        active = len(self.name_buf) > 0
+        self._rect_button(BTN_SAVE, "SAVE SCORE" if active else "TYPE A NAME FIRST",
+                          MAGENTA if active else (84, 90, 104))
+        self.be.text("Type your initials on the keyboard  -  ENTER also saves", cx,
+                     126, (200, 204, 212), center=True, size=8)
+        self._draw_credit(cx, 150)
+
+    def _draw_gameover(self):
+        self._panel(14, 226)
+        cx = cfg.SCREEN_W // 2
+        self.be.text("GAME OVER", cx, 18, (255, 120, 120), center=True, size=20, bold=True)
+        self.be.text("Score %d   Fed %d" % (self.score, self.fed), cx, 42,
+                     (235, 235, 240), center=True, size=11)
+        self._draw_scores(cx, 58)
+        # Scrolling thank-you + donor marquee.
+        self._draw_marquee(138, sponsors.marquee_text(self.sponsors), 18, 302)
+        self._draw_credit(cx, 150)
+        # New game is locked for the first GAMEOVER_LOCK_TIME seconds.
+        if self.gameover_lock > 0:
+            self._rect_button((cx - 75, 204, 150, 18),
+                              "PLEASE WAIT  %d" % int(math.ceil(self.gameover_lock)),
+                              (70, 78, 96))
+        else:
+            self._button("CLICK TO PLAY AGAIN", cx, 204)
+
+    def _draw_marquee(self, y, text, x0, x1):
+        """A horizontal news-ticker line scrolling right-to-left within [x0,x1]."""
+        w = x1 - x0
+        self.be.fill_rect(x0, y - 1, w, 11, (26, 36, 56))
+        self.be.clip((x0, y - 1, w, 11))
+        tw = max(1, self.be.text_width(text, 8, True))
+        off = (self.scroll_t * 45) % tw
+        base = int(x0 + w - off)
+        for k in range(w // tw + 3):
+            self.be.text(text, base + k * tw, y, (255, 226, 120), size=8, bold=True)
+        self.be.clip(None)
+
+    def _draw_credits_page(self):
+        self._panel(0, cfg.SCREEN_H)
+        cx = cfg.SCREEN_W // 2
+        self._rect_button(BTN_RETURN, "RETURN", (70, 165, 95))
+        self.be.text("CREDITS", cx, 8, (255, 255, 255), center=True, size=14, bold=True)
+        # Slowly scrolling sponsor list, clipped below the title bar.
+        top, bottom = 28, cfg.SCREEN_H
+        rows = sponsors.credit_lines(self.sponsors)
+        line_h = 13
+        content = len(rows) * line_h + 60
+        self.be.clip((0, top, cfg.SCREEN_W, bottom - top))
+        y0 = bottom - int((self.scroll_t * 18) % (content + (bottom - top)))
+        for i, (kind, txt) in enumerate(rows):
+            y = y0 + i * line_h
+            if kind == "title":
+                self.be.text(txt, cx, y, (255, 226, 96), center=True, size=16, bold=True)
+            elif kind == "tier":
+                self.be.text(txt, cx, y, MAGENTA, center=True, size=11, bold=True)
+            elif kind == "name":
+                self.be.text(txt, cx, y, (235, 235, 240), center=True, size=10)
+        self.be.text("TSSFAA.com  -  Giving everyone a voice.",
+                     cx, y0 + len(rows) * line_h + 24, (120, 200, 255),
+                     center=True, size=9, bold=True)
+        self.be.clip(None)
+
+    def _draw_scores(self, cx, y):
+        self.be.text("HIGH SCORES", cx, y, MAGENTA, center=True, size=11, bold=True)
+        mode = "ADVANCED" if self.run_advanced else "CLASSIC"
+        self.be.text("%s  -  %s" % (cfg.difficulty_name(self.run_difficulty).upper(),
+                                    mode), cx, y + 11, (255, 226, 96),
+                     center=True, size=8, bold=True)
+        table = self._current_table()
+        col_l = cx - 56
+        col_r = cx + 56
+        for i in range(cfg.HIGHSCORE_COUNT):
+            ry = y + 23 + i * 10
+            if i < len(table):
+                name, sc = table[i]
+            else:
+                name, sc = "---", 0
+            self.be.text("%d. %s" % (i + 1, name), col_l, ry, (235, 235, 240), size=9)
+            self.be.text("%d" % sc, col_r, ry, (255, 226, 96), size=9)
+
+    def _draw_credit(self, cx, y):
+        # R.O.A.R. credit in the flyer's style: rainbow stripe, big brand,
+        # magenta tagline, web address.
+        sw = 9
+        sx = cx - len(RAINBOW) * sw // 2
+        for i, c in enumerate(RAINBOW):
+            self.be.fill_rect(sx + i * sw, y, sw, 3, c)
+        self.be.text("BROUGHT TO YOU BY R.O.A.R.", cx, y + 7, (255, 255, 255),
+                     center=True, size=12, bold=True)
+        self.be.text("Giving everyone a voice.", cx, y + 21, MAGENTA,
+                     center=True, size=11, bold=True)
+        # TSSFAA.com -- an underlined, clickable link (opens the site).
+        ly = y + 35
+        lw = self.be.text_width("TSSFAA.com", 12, True)
+        lx = cx - lw // 2
+        link_col = (120, 200, 255)
+        self.be.text("TSSFAA.com", cx, ly, link_col, center=True, size=12, bold=True)
+        self.be.fill_rect(lx, ly + 13, lw, 1, link_col)        # underline
+        self._link_rect = (lx - 2, ly - 1, lw + 4, 16)         # clickable hit box
+
+    def _button(self, label, cx, y):
+        """A magenta R.O.A.R.-style call-to-action button."""
+        w, h = 150, 18
+        self.be.fill_rect(cx - w // 2, y, w, h, MAGENTA)
+        self.be.text(label, cx, y + 4, (255, 255, 255), center=True, size=11, bold=True)
+
+    def _shadow_text(self, s, cx, y, size=9, color=(245, 245, 245)):
+        """Centered text with a 1px shadow for legibility over the backdrop."""
+        self.be.text(s, cx + 1, y + 1, (10, 10, 20), center=True, size=size)
+        self.be.text(s, cx, y, color, center=True, size=size)
+
+    def _panel(self, top, bottom):
+        # darkening overlay box behind menu text
+        self.be.fill_rect(12, top, cfg.SCREEN_W - 24, bottom - top, (30, 40, 60))
+        self.be.fill_rect(14, top + 2, cfg.SCREEN_W - 28, bottom - top - 4, (46, 60, 86))
