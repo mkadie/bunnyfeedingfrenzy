@@ -13,13 +13,24 @@ cd "$(dirname "$0")"
 KEYSTORE="$PWD/bff-upload.keystore"
 ALIAS="bffupload"
 
-# buildozer in a venv (Ubuntu 24.04 blocks system pip -- PEP 668).
+# buildozer's Gradle needs JDK 17 (newer default JDKs break the build).
+if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+    export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
+# buildozer in a venv (Ubuntu 24.04 blocks system pip -- PEP 668).  Prefer the
+# project's ~/bff-venv if it already has buildozer; else make a dedicated one.
 if ! command -v buildozer >/dev/null 2>&1; then
-    VENV="$HOME/.bff-buildozer-venv"
-    if [ ! -x "$VENV/bin/buildozer" ]; then
-        echo "Setting up buildozer in a virtualenv at $VENV ..."
-        python3 -m venv "$VENV"
-        "$VENV/bin/pip" install --upgrade pip buildozer cython
+    if [ -x "$HOME/bff-venv/bin/buildozer" ]; then
+        VENV="$HOME/bff-venv"
+    else
+        VENV="$HOME/.bff-buildozer-venv"
+        if [ ! -x "$VENV/bin/buildozer" ]; then
+            echo "Setting up buildozer in a virtualenv at $VENV ..."
+            python3 -m venv "$VENV"
+            "$VENV/bin/pip" install --upgrade pip buildozer cython
+        fi
     fi
     # shellcheck disable=SC1091
     source "$VENV/bin/activate"
