@@ -34,6 +34,8 @@ class Backend(ABC):
     @abstractmethod
     def set_text_input(self, active): ...  # show/hide the soft keyboard (Android)
     @abstractmethod
+    def open_url(self, url): ...      # open a URL/file in the system browser
+    @abstractmethod
     def fire_charge(self): ...       # 0..1 dwell/voice charge for the HUD
     @abstractmethod
     def rebuild_fire_scheme(self): ...   # re-read config.FIRE_MODE at runtime
@@ -251,6 +253,28 @@ class PygameBackend(Backend):
                                       self.off_y + int(y * self.scale))
         except Exception:
             pass
+
+    def open_url(self, url):
+        """Open a URL (or file://) in the system browser.  On Android, Python's
+        webbrowser doesn't work under python-for-android, so fire an ACTION_VIEW
+        intent via pyjnius instead."""
+        if "ANDROID_ARGUMENT" in os.environ:
+            try:
+                from jnius import autoclass
+                Intent = autoclass("android.content.Intent")
+                Uri = autoclass("android.net.Uri")
+                PythonActivity = autoclass("org.kivy.android.PythonActivity")
+                intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                PythonActivity.mActivity.startActivity(intent)
+            except Exception as e:
+                print("[open_url] android open failed (%s): %s" % (url, e))
+            return
+        try:
+            import webbrowser
+            webbrowser.open(url)
+        except Exception as e:
+            print("[open_url] failed (%s): %s" % (url, e))
 
     def set_text_input(self, active):
         """Show/hide the on-screen keyboard for name entry.  On Android this

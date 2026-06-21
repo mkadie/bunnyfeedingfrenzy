@@ -9,7 +9,6 @@ the world only through a Backend.
 
 import math
 import random
-import webbrowser
 
 import config as cfg
 import pixelart as art
@@ -48,6 +47,7 @@ BTN_NO = (168, 116, 60, 22)
 BTN_SAVE = (90, 98, 140, 22)     # on the ENTER_NAME overlay (inactive until typed)
 BTN_SETTINGS = (58, 122, 92, 16)     # on the TITLE screen
 BTN_CREDITS = (170, 122, 92, 16)     # on the TITLE screen
+BTN_HELP = (298, 5, 17, 17)          # "?" help button, top-right of the TITLE screen
 BTN_RETURN = (10, 6, 74, 18)         # on the CREDITS page
 # CONFIG screen
 DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 34, 16, 39, 4
@@ -254,6 +254,16 @@ class Game:
         self.be.set_text_input(False)      # ensure the soft keyboard is hidden
         self.phase = TITLE
 
+    def _open_help(self):
+        """Open the illustrated how-to-play page from the title's '?' button."""
+        url = cfg.HELP_URL
+        if not url:                        # default: the bundled local page
+            import os
+            p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "docs", "help.html")
+            url = "file://" + p
+        self.be.open_url(url)
+
     @staticmethod
     def _in(rect, x, y):
         rx, ry, rw, rh = rect
@@ -262,13 +272,12 @@ class Game:
     def _on_click(self, x, y):
         # The TSSFAA.com credit link (shown on title / game-over / name-entry).
         if self._link_rect is not None and self._in(self._link_rect, x, y):
-            try:
-                webbrowser.open("https://tssfaa.com")
-            except Exception:
-                pass
+            self.be.open_url("https://tssfaa.com")
             return
         if self.phase == TITLE:
-            if self._in(BTN_SETTINGS, x, y):
+            if self._in(BTN_HELP, x, y):
+                self._open_help()
+            elif self._in(BTN_SETTINGS, x, y):
                 self.phase = CONFIG
             elif self._in(BTN_CREDITS, x, y):
                 self.phase = CREDITS
@@ -795,6 +804,7 @@ class Game:
         self._button("CLICK TO START", cx, 98)
         self._rect_button(BTN_SETTINGS, "SETTINGS", (66, 86, 120))
         self._rect_button(BTN_CREDITS, "CREDITS", (120, 70, 110))
+        self._rect_button(BTN_HELP, "?", (60, 120, 180))   # opens the how-to-play page
         # Slightly darken behind the credit so it stays legible over the bunny.
         self.be.fill_rect_alpha(0, 144, cfg.SCREEN_W, 68, (8, 10, 22), 120)
         self._draw_credit(cx, 150)
