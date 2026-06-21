@@ -43,13 +43,19 @@ if [ ! -f "$KEYSTORE" ]; then
         -keyalg RSA -keysize 2048 -validity 10000
 fi
 
-read -r -s -p "Keystore store password: " STOREPW; echo
-read -r -s -p "Key ($ALIAS) password:    " KEYPW; echo
-
 export P4A_RELEASE_KEYSTORE="$KEYSTORE"
-export P4A_RELEASE_KEYSTORE_PASSWD="$STOREPW"
 export P4A_RELEASE_KEYALIAS="$ALIAS"
-export P4A_RELEASE_KEYALIAS_PASSWD="$KEYPW"
+
+# Passwords: honour env vars if already set (works without an interactive TTY,
+# e.g. `P4A_RELEASE_KEYSTORE_PASSWD=... P4A_RELEASE_KEYALIAS_PASSWD=... ./build_aab.sh`);
+# otherwise prompt (hidden).  Run in a real terminal for the prompt to work.
+if [ -z "${P4A_RELEASE_KEYSTORE_PASSWD:-}" ]; then
+    read -r -s -p "Keystore store password: " P4A_RELEASE_KEYSTORE_PASSWD; echo
+fi
+if [ -z "${P4A_RELEASE_KEYALIAS_PASSWD:-}" ]; then
+    read -r -s -p "Key ($ALIAS) password:    " P4A_RELEASE_KEYALIAS_PASSWD; echo
+fi
+export P4A_RELEASE_KEYSTORE_PASSWD P4A_RELEASE_KEYALIAS_PASSWD
 
 echo "Building release .aab (first run downloads the SDK/NDK -- be patient)..."
 buildozer -v android release
