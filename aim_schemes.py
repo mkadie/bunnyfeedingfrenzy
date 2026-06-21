@@ -39,12 +39,15 @@ class TiltAim(AimScheme):
     reticle.  Recentre re-captures 'level' as the centre."""
     name = "tilt"
 
-    def __init__(self, w, h, sensitivity, deadzone, invert_y=False):
+    def __init__(self, w, h, sensitivity, deadzone, invert_x=False,
+                 invert_y=False, smoothing=1.0):
         self.w = w
         self.h = h
         self.sens = sensitivity
         self.dz = deadzone
+        self.sx = -1.0 if invert_x else 1.0
         self.sy = -1.0 if invert_y else 1.0
+        self.smooth = min(1.0, max(0.01, smoothing))   # low-pass (1.0 = off)
         self.cx = w // 2
         self.cy = h // 2
         self.x = float(self.cx)
@@ -74,14 +77,24 @@ class TiltAim(AimScheme):
             return (int(self.x), int(self.y))
         if self.zero is None:
             self.zero = (ax, ay)
-        dx = ax - self.zero[0]
-        dy = ay - self.zero[1]
-        if abs(dx) < self.dz:
-            dx = 0.0
-        if abs(dy) < self.dz:
-            dy = 0.0
-        self.x = min(self.w - 1, max(0, self.cx + dx * self.sens))
-        self.y = min(self.h - 1, max(0, self.cy + dy * self.sens * self.sy))
+        # Phone is held in LANDSCAPE, so the device accelerometer axes are
+        # rotated 90 deg vs the screen: device X (ax) = pitch (forward/back) ->
+        # screen VERTICAL; device Y (ay) = roll (left/right) -> screen
+        # HORIZONTAL.  (Mapping ax->x / ay->y directly is what made forward tilt
+        # move the cursor sideways.)
+        d_roll = ay - self.zero[1]      # left/right tilt -> horizontal
+        d_pitch = ax - self.zero[0]     # forward/back tilt -> vertical
+        if abs(d_roll) < self.dz:
+            d_roll = 0.0
+        if abs(d_pitch) < self.dz:
+            d_pitch = 0.0
+        target_x = self.cx + d_roll * self.sens * self.sx
+        target_y = self.cy + d_pitch * self.sens * self.sy
+        # Low-pass toward the target to damp accelerometer jitter.
+        self.x += (target_x - self.x) * self.smooth
+        self.y += (target_y - self.y) * self.smooth
+        self.x = min(self.w - 1, max(0, self.x))
+        self.y = min(self.h - 1, max(0, self.y))
         return (int(self.x), int(self.y))
 
     def close(self):
@@ -92,7 +105,8 @@ class TiltAim(AimScheme):
             pass
 
 
-def make_aim_scheme(mode, w, h, sensitivity, deadzone, invert_y=False):
+def make_aim_scheme(mode, w, h, sensitivity, deadzone, invert_x=False,
+                    invert_y=False, smoothing=1.0):
     if mode == "tilt":
-        return TiltAim(w, h, sensitivity, deadzone, invert_y)
+        return TiltAim(w, h, sensitivity, deadzone, invert_x, invert_y, smoothing)
     return PointerAim()

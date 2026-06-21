@@ -159,8 +159,13 @@ class Game:
         if frozen:
             self.sleep_timer = max(0.0, self.sleep_timer - dt)
 
-        if self.rain_timer > 0:                # rain is just the falling-carrot visual now
+        if self.rain_timer > 0:                # carrot shower: feed everything
             self.rain_timer = max(0.0, self.rain_timer - dt)
+            # Feed any feedable bunny each frame, so bunnies that pop out DURING
+            # the shower get fed too (not just the ones present when it started).
+            for b in self.bunnies:
+                if b.feedable():
+                    self._feed(b)
 
         if self.double_timer > 0:              # gold bunny: (stacking) double points
             self.double_timer = max(0.0, self.double_timer - dt)
@@ -356,10 +361,9 @@ class Game:
     def _activate_rain(self):
         self.rain_ready = False
         self.rain_timer = cfg.RAIN_TIME
-        # Feed every bunny present, once (the timer just drives the carrot rain).
-        for b in list(self.bunnies):
-            if b.feedable():
-                self._feed(b)
+        # While rain_timer is active, update() feeds every feedable bunny each
+        # frame -- including ones that emerge mid-shower.  Events are handled
+        # before that block, so bunnies present now are fed this same frame.
         self.be.play("happy")
 
     def _activate_sleep(self):

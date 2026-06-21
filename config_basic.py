@@ -18,7 +18,8 @@ reads it all as `import config as cfg`.
 #                  "Pew" voice mode or autofire.  Passes through to the pointer
 #                  on machines without a sensor.
 #   "assistive" -- assistive-switch / adaptive controller   (planned)
-MODE = "mouse"
+# Default control scheme (Android ships touch; switch to tilt/voice in Settings).
+MODE = "touch"
 
 # How firing (throwing the carrot) is triggered.  Aiming is always the pointer.
 #   "click"  -- click / tap to throw (desktop default)
@@ -41,7 +42,8 @@ SOUND = True                 # master sound on/off
 #   1 = 320x240 (embedded native -- default)
 #   2 = 640x480 (distribution build with a higher-detail 2x art set)
 # Also selectable on the in-game Settings screen.
-RES_SCALE = 1
+# Android distribution default: 640x480.
+RES_SCALE = 2
 
 # Special "advanced" bunnies (blue/purple) + their cloud power-ups (Rain/Sleep).
 # Off by default; toggle on the in-game Settings screen.

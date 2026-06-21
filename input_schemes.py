@@ -25,6 +25,11 @@ class FireScheme:
         """Return a list of (x, y) points to fire at this frame."""
         return []
 
+    def suppress(self, seconds):
+        """Briefly ignore input -- used by the backend to mute the mic while a
+        sound effect plays (voice scheme only; no-op for the rest)."""
+        pass
+
     def close(self):
         pass
 
@@ -123,6 +128,7 @@ class VoiceFire(FireScheme):
         self.armed = True
         self.level = 0.0
         self._shared = [0.0]
+        self._suppress_t = 0.0    # ignore the mic while our own SFX plays
         self._stream = None       # sounddevice (desktop)
         self._mic = None          # audiostream (Android)
         self.backend = None
@@ -167,8 +173,11 @@ class VoiceFire(FireScheme):
                 except Exception:
                     pass
 
-            self._mic = get_input(callback=_cb, source="default",
-                                  channels=1, rate=rate, encoding=16)
+            # buffersize must be >= AudioRecord's min for this rate or
+            # check_configuration() rejects it; it's also the chunk size poll()
+            # reads, so a bare default (-1) breaks reads.  4096 is safe at 16 kHz.
+            self._mic = get_input(callback=_cb, source="default", channels=1,
+                                  rate=rate, encoding=16, buffersize=4096)
             self._mic.start()
             return True
         except Exception as e:
@@ -178,14 +187,29 @@ class VoiceFire(FireScheme):
     def process(self, events, pointer, dt):
         if not self.available:
             return [(e[1], e[2]) for e in events if e[0] == "down"]
+        if self._mic is not None:        # audiostream must be pumped every frame
+            try:                         # to drain the mic ring buffer and fire
+                self._mic.poll()         # the callback (else it just overflows)
+            except Exception:
+                pass
         self.level = self._shared[0]
         self.charge = min(1.0, self.level / self.threshold)
+        # While a game sound effect is playing, the mic mostly hears *us*, so
+        # don't fire on it -- but stay armed so a real "Pew" right after works.
+        if self._suppress_t > 0:
+            self._suppress_t = max(0.0, self._suppress_t - dt)
+            self.armed = True
+            self.charge = 0.0
+            return []
         if self.armed and self.level >= self.threshold:
             self.armed = False
             return [pointer]
         if self.level < self.threshold * 0.5:
             self.armed = True        # hysteresis: re-arm once it goes quiet
         return []
+
+    def suppress(self, seconds):
+        self._suppress_t = max(self._suppress_t, seconds)
 
     def close(self):
         for obj in (self._stream, self._mic):

@@ -84,14 +84,32 @@ CARROT_SPIN_RATE = 18.0          # visual flip rate while flying
 # Fire-scheme tuning (see config_basic.FIRE_MODE)
 DWELL_TIME = 0.6                 # seconds to hold still before a dwell-fire
 DWELL_RADIUS = 8                 # px the aim may wander while dwelling
-VOICE_THRESHOLD = 0.06           # mic RMS (0..1) that counts as "a sound"
+VOICE_THRESHOLD = 0.05           # mic RMS (0..1) that counts as "a sound"
+# Ignore the mic for this long after the game plays a sound effect, so our own
+# SFX (heard by the mic) don't fire a shot or drown out a real "Pew".  The
+# one-carrot-in-flight rule means this never blocks a legit voice throw.
+VOICE_SFX_SUPPRESS = 0.45        # seconds
 AUTO_FIRE_INTERVAL = 0.25        # continuous-fire cadence (s); flight also paces it
 
 # Tilt (IMU) aiming -- reads the device accelerometer (Android via plyer).
 # On a machine with no sensor the tilt scheme just passes the pointer through.
 TILT_SENSITIVITY = 26.0          # screen px per m/s^2 of tilt away from rest
 TILT_DEADZONE = 0.6              # m/s^2 ignored around the rest orientation
-TILT_INVERT_Y = False            # flip vertical if tilt feels upside-down
+# The phone is held in LANDSCAPE, so roll (left/right tilt) drives the cursor
+# horizontally and pitch (forward/back tilt) drives it vertically.  Defaults:
+# tilt right-side-down -> right, tilt forward (top down) -> up.  Flip if a feel
+# is reversed.
+TILT_INVERT_X = False            # flip horizontal (left/right)
+TILT_INVERT_Y = False            # flip vertical (forward/back)
+# Low-pass smoothing for the reticle (0..1): fraction of the way it moves toward
+# the raw target each frame.  Lower = smoother but laggier; 1.0 = no smoothing
+# (raw, jittery).  Tames accelerometer noise.
+TILT_SMOOTHING = 0.2
+
+# Tilt aiming is slower/one-handed, so ease the pace in tilt MODE only: scale
+# bunny speed and the max bunnies on screen (the latter floored at 1).
+TILT_SPEED_FACTOR = 0.5          # bunny speed multiplier in tilt mode
+TILT_BUNNY_FACTOR = 0.5          # on-screen bunny-count multiplier in tilt mode
 
 # Control type (MODE = "mouse" vs "touch") nudges some timings.  The gap is
 # small on desktop but matters a lot on the embedded touchscreen, where this is
@@ -133,6 +151,8 @@ def bunny_speed(level):
     s = BUNNY_BASE_SPEED + (level - 1) * BUNNY_SPEED_PER_LEVEL
     if ASSISTIVE_MODE:
         s /= ASSISTIVE_FACTOR
+    if MODE == "tilt":
+        s *= TILT_SPEED_FACTOR
     return s
 
 
@@ -164,8 +184,13 @@ def cross_time(level):
 
 
 def target_concurrent(level):
-    """Max bunnies allowed on screen at this level (== level, capped)."""
-    return max(1, min(level, MAX_CONCURRENT_CAP))
+    """Max bunnies allowed on screen at this level (== level, capped).
+
+    Halved (min 1) in tilt mode, where aiming is slower."""
+    n = max(1, min(level, MAX_CONCURRENT_CAP))
+    if MODE == "tilt":
+        n = max(1, int(round(n * TILT_BUNNY_FACTOR)))
+    return n
 
 
 def stagger_interval(level):

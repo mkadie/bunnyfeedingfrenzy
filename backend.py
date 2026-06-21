@@ -118,7 +118,8 @@ class PygameBackend(Backend):
             config.VOICE_THRESHOLD, config.AUTO_FIRE_INTERVAL)
         self._aim = aim_schemes.make_aim_scheme(
             config.MODE, config.SCREEN_W, config.SCREEN_H,
-            config.TILT_SENSITIVITY, config.TILT_DEADZONE, config.TILT_INVERT_Y)
+            config.TILT_SENSITIVITY, config.TILT_DEADZONE,
+            config.TILT_INVERT_X, config.TILT_INVERT_Y, config.TILT_SMOOTHING)
 
     def _make_window(self):
         pg = self.pygame
@@ -158,7 +159,8 @@ class PygameBackend(Backend):
             pass
         self._aim = aim_schemes.make_aim_scheme(
             config.MODE, config.SCREEN_W, config.SCREEN_H,
-            config.TILT_SENSITIVITY, config.TILT_DEADZONE, config.TILT_INVERT_Y)
+            config.TILT_SENSITIVITY, config.TILT_DEADZONE,
+            config.TILT_INVERT_X, config.TILT_INVERT_Y, config.TILT_SMOOTHING)
 
     # -- timing ------------------------------------------------------------
     def tick(self):
@@ -369,6 +371,9 @@ class PygameBackend(Backend):
         snd = self._sounds.get(name)
         if snd is not None:
             snd.play()
+            # Mute voice firing briefly so the mic doesn't hear this effect and
+            # fire a shot (or mask a real "Pew").
+            self._fire.suppress(config.VOICE_SFX_SUPPRESS)
 
     def play_music(self):
         self.stop_music()
