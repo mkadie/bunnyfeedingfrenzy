@@ -21,15 +21,49 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 | Area | Status |
 |------|--------|
 | Game (desktop) | ✅ Complete and working |
-| Android build | ✅ Builds on THIS Linux box — debug APK built 2026-06-20 (`~/bff/android/bin/*-debug.apk`); signed AAB via `./android/build_aab.sh` |
-| Play Store | ✅ App created, internal testing track active |
-| App on device | ✅ **FIXED 2026-06-20** — debug APK boots to the title screen and plays on a Pixel 10 Pro (was: instant crash on launch) |
-| ADB debugging | ✅ Confirmed via `adb install` + logcat + screencap (see §5) |
-| Git | ✅ Committed & pushed: pygame-ce fix (`4056e2a`), build-gotcha docs (`2a94137`), Android merge (`3caf873`) |
+| Android build | ✅ Builds on THIS Linux box (debug + signed release AAB) |
+| App on device | ✅ Runs on a Pixel 10 Pro: title, play, tilt, voice, on-screen keyboard |
+| **Signed AAB** | ✅ Built 2026-06-20: `~/bff/android/bin/*-release.aab`, **versionCode 5**, signed with upload key (`bffupload`, CN=Michael Kadie), `jar verified` |
+| Play Store | ⏳ App + internal-testing track exist (had crashing v4). **Next: upload the signed v5 AAB** |
+| Git | ✅ All work committed & pushed to `origin/main` (latest: `776477e`) |
 
-**Primary task**: Re-upload to Play Store. Build a SIGNED release AAB with the
-pygame-ce fix and ship it to the internal-testing track (needs the upload
-keystore — see §1/§3). The desktop-vs-device crash is resolved.
+**Primary task**: Upload the signed v5 AAB to the Play internal-testing track
+(Play Console → Testing → Internal testing → new release). Then test on device,
+then closed testing → production.
+
+### Gameplay/feature work this session (all on `origin/main`)
+- **On-screen keyboard** for high-score initials on Android (`Backend.set_text_input`
+  + TEXTINPUT in `poll()`); the original ENTER_NAME had no way to type on a phone.
+- **Touch = tap-to-throw** at the touched point, independent of FIRE_MODE
+  (`backend.poll` FINGERDOWN fires directly; tilt excluded).
+- **Tilt aiming** (`aim_schemes.TiltAim`): landscape axis fix (roll→horizontal,
+  pitch→vertical), `TILT_INVERT_X/Y`, `TILT_SMOOTHING` (jitter low-pass); tilt
+  mode also eases pace via `TILT_SPEED_FACTOR`/`TILT_BUNNY_FACTOR` (½ speed, ½
+  on-screen bunnies, min 1) in `config.bunny_speed`/`target_concurrent`.
+- **Voice "Pew" fire** on Android via `audiostream` (`input_schemes.VoiceFire`):
+  must call `mic.poll()` every frame + valid `buffersize` (else the ring buffer
+  just overflows and the callback never fires). `VOICE_THRESHOLD=0.05`; the
+  backend mutes the mic for `VOICE_SFX_SUPPRESS` (0.45s) after each SFX so our
+  own sounds don't false-fire or mask a real "Pew".
+- **Carrot rain** now feeds every feedable bunny each frame while active, so
+  bunnies that emerge mid-shower get fed too (`game.update`).
+- **Defaults**: 640×480 (`RES_SCALE=2`); control defaults are touch / level 3
+  (tilt+voice selectable in the in-game Settings).
+
+### Known issue (deferred)
+**Black screen after app-switch / backgrounding** on Android: the GL/display
+surface is lost on background and pygame-ce 2.4.1 can't recover it from Python
+(`set_mode` on resume didn't help and caused a flicker storm — reverted). The
+game loop keeps running; only rendering is dead. Doesn't affect normal play.
+Likely needs an SDL-level fix or newer pygame-ce.
+
+> **Launch crash root cause + fix (resolved).** Upstream pygame 2.1.x's Android
+> Setup omitted the `simd_*_avx2.c` sources that *define* `pg_has_avx2` from the
+> `surface` module → `dlopen: cannot locate symbol "pg_has_avx2"` → app died.
+> Fixed by building **pygame-ce 2.4.1** (PyPI sdist) in the local recipe, plus
+> `MAC_ARCH=arm64` to suppress the x86-only `-mavx2` flag pygame-ce's setup.py
+> wrongly added when cross-compiling for ARM. See
+> `android/local_recipes/pygame/__init__.py` for the full write-up.
 
 > **Launch crash root cause + fix (resolved).** Upstream pygame 2.1.x's Android
 > Setup omitted the `simd_*_avx2.c` sources that *define* `pg_has_avx2` from the
@@ -228,17 +262,22 @@ under the `python` tag.
 ## 6. Play Store status
 
 - Package: `com.tssfaa.bunnyfeedingfrenzy`
-- Keystore alias: `bffupload`  (keystore NOT in repo)
-- Current versionCode in spec: **4** / targetSdkVersion: **35**
-- Internal testing: active — but app crashes on device
-- Next milestone: fix crash → re-upload versionCode 4 AAB → test on device
-- After that: closed test (12 testers × 14 days) → apply for production
+- Keystore alias: `bffupload`; keystore at `~/bff/android/bff-upload.keystore`
+  (NOT in repo — transferred from the WSL box)
+- versionCode in spec: **5** / API **35**.  v4 (crashing) was on the internal track.
+- A signed **v5** AAB is built (see §2) and verified — **ready to upload**.
+- Next milestone: upload v5 → test on device → closed test (12 testers × 14 days)
+  → apply for production.  **Bump `android.numeric_version` for every upload.**
 
 ---
 
 ## 7. Build script notes
 
-- `android/build_aab.sh` — interactive signed build (prompts for passwords)
+- `android/build_aab.sh` — signed release build.  Pins JAVA_HOME to JDK 17,
+  reuses `~/bff-venv`, and takes the keystore passwords either at the hidden
+  prompt (run in a **real terminal**, not Claude's `!` — no TTY there) OR via
+  env vars `P4A_RELEASE_KEYSTORE_PASSWD` / `P4A_RELEASE_KEYALIAS_PASSWD`.
+  Output: `~/bff/android/bin/*-release.aab`.  Verify: `jarsigner -verify <aab>`.
 - `android/build_and_resume.sh` — build + auto-resumes Claude session with output:
   ```bash
   ~/bff/android/build_and_resume.sh
@@ -253,9 +292,9 @@ under the `python` tag.
 | File | Role |
 |------|------|
 | `main.py` | Entry point / game loop |
-| `backend.py` | Display, input, audio, timing (pygame impl); `set_pointer()` |
-| `input_schemes.py` | Fire modes: tap, button, dwell, voice, autofire |
-| `aim_schemes.py` | Aiming modes behind the Backend seam: mouse, tilt (accelerometer) |
+| `backend.py` | Display, input, audio, timing (pygame); `set_pointer()`, `set_text_input()` (soft keyboard), touch tap-to-throw, SFX mic-suppress |
+| `input_schemes.py` | Fire modes: tap, button, dwell, voice (sounddevice/audiostream), autofire |
+| `aim_schemes.py` | Aiming behind the Backend seam: mouse/touch, tilt (accel; landscape axes, smoothing, invert) |
 | `config_basic.py` | Caregiver-facing knobs (mode, fire, difficulty, a11y) |
 | `config.py` | Advanced tuning + difficulty presets + settings persistence |
 | `pixelart.py` | All sprites drawn procedurally (no image files) |
