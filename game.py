@@ -47,7 +47,11 @@ BTN_NO = (168, 116, 60, 22)
 BTN_SAVE = (90, 98, 140, 22)     # on the ENTER_NAME overlay (inactive until typed)
 BTN_SETTINGS = (58, 122, 92, 16)     # on the TITLE screen
 BTN_CREDITS = (170, 122, 92, 16)     # on the TITLE screen
-BTN_HELP = (298, 5, 17, 17)          # "?" help button, top-right of the TITLE screen
+BTN_HELP = (284, 3, 32, 26)          # "?" help button, top-right of the TITLE screen
+
+# Touch targets are small on a phone, so menu taps get this much extra slop
+# (logical px) on every side -- much easier to hit (good for assistive use).
+TAP_SLOP = 7
 BTN_RETURN = (10, 6, 74, 18)         # on the CREDITS page
 # CONFIG screen
 DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 34, 16, 39, 4
@@ -269,23 +273,31 @@ class Game:
         rx, ry, rw, rh = rect
         return rx <= x <= rx + rw and ry <= y <= ry + rh
 
+    @staticmethod
+    def _tap(rect, x, y):
+        """Like _in, but with TAP_SLOP padding so menu buttons are easy to hit
+        on a touch screen (and for assistive devices)."""
+        rx, ry, rw, rh = rect
+        return (rx - TAP_SLOP <= x <= rx + rw + TAP_SLOP and
+                ry - TAP_SLOP <= y <= ry + rh + TAP_SLOP)
+
     def _on_click(self, x, y):
         # The TSSFAA.com credit link (shown on title / game-over / name-entry).
         if self._link_rect is not None and self._in(self._link_rect, x, y):
             self.be.open_url("https://tssfaa.com")
             return
         if self.phase == TITLE:
-            if self._in(BTN_HELP, x, y):
+            if self._tap(BTN_HELP, x, y):
                 self._open_help()
-            elif self._in(BTN_SETTINGS, x, y):
+            elif self._tap(BTN_SETTINGS, x, y):
                 self.phase = CONFIG
-            elif self._in(BTN_CREDITS, x, y):
+            elif self._tap(BTN_CREDITS, x, y):
                 self.phase = CREDITS
             else:
                 self.start()
             return
         if self.phase == CREDITS:
-            if self._in(BTN_RETURN, x, y):
+            if self._tap(BTN_RETURN, x, y):
                 self.phase = TITLE
             return
         if self.phase == GAMEOVER:
@@ -294,48 +306,48 @@ class Game:
             return
         if self.phase == CONFIG:
             for i in range(5):
-                if self._in(self._diff_cell(i), x, y):
+                if self._tap(self._diff_cell(i), x, y):
                     cfg.set_difficulty(i + 1)
                     return
             for i, (_, mode) in enumerate(FIRE_OPTIONS):
-                if self._in(self._fire_btn(i), x, y):
+                if self._tap(self._fire_btn(i), x, y):
                     cfg.set_fire_mode(mode)
                     self.be.rebuild_fire_scheme()
                     return
-            if self._in(BTN_MOUSE, x, y):
+            if self._tap(BTN_MOUSE, x, y):
                 cfg.set_mode("mouse")
                 self.be.rebuild_aim_scheme()
-            elif self._in(BTN_TOUCH, x, y):
+            elif self._tap(BTN_TOUCH, x, y):
                 cfg.set_mode("touch")
                 self.be.rebuild_aim_scheme()
-            elif self._in(BTN_TILT, x, y):
+            elif self._tap(BTN_TILT, x, y):
                 cfg.set_mode("tilt")
                 self.be.rebuild_aim_scheme()
-            elif self._in(BTN_ADV_ON, x, y):
+            elif self._tap(BTN_ADV_ON, x, y):
                 cfg.set_advanced_bunnies(True)
-            elif self._in(BTN_ADV_OFF, x, y):
+            elif self._tap(BTN_ADV_OFF, x, y):
                 cfg.set_advanced_bunnies(False)
-            elif self._in(BTN_RES1, x, y):
+            elif self._tap(BTN_RES1, x, y):
                 cfg.set_resolution(1)
-            elif self._in(BTN_RES2, x, y):
+            elif self._tap(BTN_RES2, x, y):
                 cfg.set_resolution(2)
-            elif self._in(BTN_BACK, x, y):
+            elif self._tap(BTN_BACK, x, y):
                 self.phase = TITLE
             return
         if self.phase == ENTER_NAME:
             # Only the SAVE button records, and only once a name is entered --
             # so a stray click can never skip the entry with an empty name.
-            if self.name_buf and self._in(BTN_SAVE, x, y):
+            if self.name_buf and self._tap(BTN_SAVE, x, y):
                 self._submit_name()
             return
         if self.phase == CONFIRM_QUIT:
-            if self._in(BTN_YES, x, y):
+            if self._tap(BTN_YES, x, y):
                 self._goto_title()
-            elif self._in(BTN_NO, x, y):
+            elif self._tap(BTN_NO, x, y):
                 self._resume_playing()
             return
         if self.phase == PAUSED:
-            if self._in(BTN_QUIT, x, y):
+            if self._tap(BTN_QUIT, x, y):
                 self.phase = CONFIRM_QUIT
             else:
                 self._resume_playing()     # tap anywhere else resumes

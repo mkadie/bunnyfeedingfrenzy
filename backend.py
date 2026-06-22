@@ -287,6 +287,7 @@ class PygameBackend(Backend):
         on desktop just open it in the system browser."""
         if "ANDROID_ARGUMENT" in os.environ:
             try:
+                print("[help] opening in-app WebView: %s" % path)
                 self._android_help_webview(path)
                 return
             except Exception as e:
