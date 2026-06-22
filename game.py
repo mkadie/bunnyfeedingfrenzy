@@ -256,13 +256,13 @@ class Game:
 
     def _open_help(self):
         """Open the illustrated how-to-play page from the title's '?' button."""
-        url = cfg.HELP_URL
-        if not url:                        # default: the bundled local page
-            import os
-            p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             "docs", "help.html")
-            url = "file://" + p
-        self.be.open_url(url)
+        if cfg.HELP_URL:                   # hosted page (works on any platform)
+            self.be.open_url(cfg.HELP_URL)
+            return
+        import os                          # else the bundled local page
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "docs", "help.html")
+        self.be.open_help_file(p)
 
     @staticmethod
     def _in(rect, x, y):

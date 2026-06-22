@@ -16,7 +16,7 @@ package.domain = com.tssfaa
 # Package the parent project (the actual game lives one level up).
 source.dir = ..
 source.main = main.py
-source.include_exts = py,txt,json
+source.include_exts = py,txt,json,html
 # Don't ship the build dir, screenshots, git/editor metadata, or per-user data.
 source.exclude_dirs = android, screenshots, .git, .claude, __pycache__, .venv, venv, env, bin
 source.exclude_patterns = settings.json, highscores.json

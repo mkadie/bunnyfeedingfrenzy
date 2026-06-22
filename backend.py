@@ -66,6 +66,11 @@ class Backend(ABC):
     @abstractmethod
     def stop_music(self): ...
 
+    # Concrete default: open a local help page in the system browser.  Platforms
+    # where a browser can't read app-private files (Android) override this.
+    def open_help_file(self, path):
+        self.open_url("file://" + path)
+
 
 # ==========================================================================
 # Desktop implementation (pygame-ce)
@@ -275,6 +280,55 @@ class PygameBackend(Backend):
             webbrowser.open(url)
         except Exception as e:
             print("[open_url] failed (%s): %s" % (url, e))
+
+    def open_help_file(self, path):
+        """Show the local help page.  On Android a browser can't read the app's
+        private files, so render the (self-contained) HTML in an in-app WebView;
+        on desktop just open it in the system browser."""
+        if "ANDROID_ARGUMENT" in os.environ:
+            try:
+                self._android_help_webview(path)
+                return
+            except Exception as e:
+                print("[help] webview failed: %s" % e)
+        self.open_url("file://" + path)
+
+    def _android_help_webview(self, path):
+        with open(path, "r", encoding="utf-8") as f:
+            html = f.read()
+        from jnius import autoclass, PythonJavaClass, java_method
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+
+        class _ShowHelp(PythonJavaClass):
+            __javainterfaces__ = ["java/lang/Runnable"]
+
+            def __init__(self, activity, html):
+                super().__init__()
+                self._activity = activity
+                self._html = html
+
+            @java_method("()V")
+            def run(self):
+                WebView = autoclass("android.webkit.WebView")
+                Dialog = autoclass("android.app.Dialog")
+                Window = autoclass("android.view.Window")
+                LP = autoclass("android.view.ViewGroup$LayoutParams")
+                wv = WebView(self._activity)
+                wv.getSettings().setBuiltInZoomControls(True)
+                wv.getSettings().setDisplayZoomControls(False)
+                # Self-contained HTML (base64 images), so a null base URL is fine.
+                wv.loadDataWithBaseURL(None, self._html, "text/html", "utf-8", None)
+                dlg = Dialog(self._activity)
+                dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+                dlg.setContentView(wv)
+                win = dlg.getWindow()
+                if win is not None:
+                    win.setLayout(LP.MATCH_PARENT, LP.MATCH_PARENT)
+                dlg.show()
+
+        # Keep a reference so the Runnable isn't GC'd before the UI thread runs it.
+        self._help_runnable = _ShowHelp(activity, html)
+        activity.runOnUiThread(self._help_runnable)
 
     def set_text_input(self, active):
         """Show/hide the on-screen keyboard for name entry.  On Android this
