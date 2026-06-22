@@ -41,7 +41,8 @@ RAINBOW = [(228, 3, 3), (255, 140, 0), (255, 237, 0),
 # Clickable rects (x, y, w, h), logical pixels.
 BTN_MENU = (2, 2, 18, 14)        # top-left: back to start (with confirm)
 BTN_PAUSE = (22, 2, 18, 14)      # top-left: pause
-BTN_QUIT = (130, 120, 60, 20)    # on the PAUSED overlay
+BTN_QUIT = (170, 122, 58, 20)    # on the PAUSED overlay (right)
+BTN_PHELP = (92, 122, 58, 20)    # HELP, on the PAUSED overlay (left)
 BTN_YES = (92, 116, 60, 22)      # on the CONFIRM_QUIT overlay
 BTN_NO = (168, 116, 60, 22)
 BTN_SAVE = (90, 98, 140, 22)     # on the ENTER_NAME overlay (inactive until typed)
@@ -347,7 +348,9 @@ class Game:
                 self._resume_playing()
             return
         if self.phase == PAUSED:
-            if self._tap(BTN_QUIT, x, y):
+            if self._tap(BTN_PHELP, x, y):
+                self._open_help()          # stays paused; resume after closing
+            elif self._tap(BTN_QUIT, x, y):
                 self.phase = CONFIRM_QUIT
             else:
                 self._resume_playing()     # tap anywhere else resumes
@@ -732,6 +735,7 @@ class Game:
         self.be.text("PAUSED", cx, 60, (255, 255, 255), center=True, size=24, bold=True)
         self.be.text("Tap anywhere or press SPACE to resume", cx, 96,
                      (225, 228, 235), center=True, size=9)
+        self._rect_button(BTN_PHELP, "HELP", (60, 120, 180))
         self._rect_button(BTN_QUIT, "QUIT", MAGENTA)
         self.be.text("(Esc also opens the quit menu)", cx, 150,
                      (175, 180, 195), center=True, size=8)
