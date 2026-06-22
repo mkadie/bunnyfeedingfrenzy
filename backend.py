@@ -313,18 +313,52 @@ class PygameBackend(Backend):
                 WebView = autoclass("android.webkit.WebView")
                 Dialog = autoclass("android.app.Dialog")
                 Window = autoclass("android.view.Window")
+                FrameLayout = autoclass("android.widget.FrameLayout")
+                Button = autoclass("android.widget.Button")
+                Gravity = autoclass("android.view.Gravity")
                 LP = autoclass("android.view.ViewGroup$LayoutParams")
+                FLP = autoclass("android.widget.FrameLayout$LayoutParams")
+
                 wv = WebView(self._activity)
                 wv.getSettings().setBuiltInZoomControls(True)
                 wv.getSettings().setDisplayZoomControls(False)
                 # Self-contained HTML (base64 images), so a null base URL is fine.
                 wv.loadDataWithBaseURL(None, self._html, "text/html", "utf-8", None)
+
                 dlg = Dialog(self._activity)
                 dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-                dlg.setContentView(wv)
+
+                # WebView + a big "X CLOSE" button overlaid top-right (the system
+                # Back button also dismisses, but an on-screen button is clearer
+                # and reachable for assistive users).
+                frame = FrameLayout(self._activity)
+                frame.addView(wv, FLP(LP.MATCH_PARENT, LP.MATCH_PARENT))
+                btn = Button(self._activity)
+                btn.setText("✕  CLOSE")
+                btn.setTextSize(20.0)
+                blp = FLP(LP.WRAP_CONTENT, LP.WRAP_CONTENT)
+                blp.gravity = Gravity.TOP | Gravity.RIGHT
+                frame.addView(btn, blp)
+
+                class _Close(PythonJavaClass):
+                    __javainterfaces__ = ["android/view/View$OnClickListener"]
+
+                    def __init__(self, dlg):
+                        super().__init__()
+                        self._dlg = dlg
+
+                    @java_method("(Landroid/view/View;)V")
+                    def onClick(self, v):
+                        self._dlg.dismiss()
+
+                self._closer = _Close(dlg)      # keep a ref (avoid GC)
+                btn.setOnClickListener(self._closer)
+
+                dlg.setContentView(frame)
                 win = dlg.getWindow()
                 if win is not None:
                     win.setLayout(LP.MATCH_PARENT, LP.MATCH_PARENT)
+                self._dlg = dlg                 # keep a ref
                 dlg.show()
 
         # Keep a reference so the Runnable isn't GC'd before the UI thread runs it.
