@@ -52,7 +52,8 @@ BTN_HELP = (284, 3, 32, 26)          # "?" help button, top-right of the TITLE s
 
 # Touch targets are small on a phone, so menu taps get this much extra slop
 # (logical px) on every side -- much easier to hit (good for assistive use).
-TAP_SLOP = 7
+# Buttons are only ~16px tall, so this roughly doubles their effective height.
+TAP_SLOP = 12
 BTN_RETURN = (10, 6, 74, 18)         # on the CREDITS page
 # CONFIG screen
 DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 34, 16, 39, 4
