@@ -72,6 +72,87 @@ class Backend(ABC):
         self.open_url("file://" + path)
 
 
+# Built once, lazily, on Android (re-defining PythonJavaClass types per call can
+# crash jnius).  Shows the help WebView in a dialog with an overlaid CLOSE button.
+_HELP_RUNNABLE_CLS = None
+
+
+def _android_help_runnable_cls():
+    global _HELP_RUNNABLE_CLS
+    if _HELP_RUNNABLE_CLS is not None:
+        return _HELP_RUNNABLE_CLS
+    from jnius import autoclass, cast, PythonJavaClass, java_method
+
+    class _CloseListener(PythonJavaClass):
+        __javainterfaces__ = ["android/view/View$OnClickListener"]
+
+        def __init__(self, dlg):
+            super().__init__()
+            self._dlg = dlg
+
+        @java_method("(Landroid/view/View;)V")
+        def onClick(self, view):
+            try:
+                self._dlg.dismiss()
+            except Exception as e:
+                print("[help] close error: %r" % e)
+
+    class _ShowHelp(PythonJavaClass):
+        __javainterfaces__ = ["java/lang/Runnable"]
+
+        def __init__(self, activity, html, refs):
+            super().__init__()
+            self._activity = activity
+            self._html = html
+            self._refs = refs
+
+        @java_method("()V")
+        def run(self):
+            # Exceptions must NOT cross back into JNI (that crashes the app),
+            # so everything is guarded.  Show the WebView first (the proven
+            # part), then best-effort add the CLOSE button.
+            try:
+                WebView = autoclass("android.webkit.WebView")
+                Dialog = autoclass("android.app.Dialog")
+                Window = autoclass("android.view.Window")
+                LP = autoclass("android.view.ViewGroup$LayoutParams")
+                wv = WebView(self._activity)
+                wv.getSettings().setBuiltInZoomControls(True)
+                wv.getSettings().setDisplayZoomControls(False)
+                wv.loadDataWithBaseURL(None, self._html, "text/html", "utf-8", None)
+                dlg = Dialog(self._activity)
+                dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+                dlg.setContentView(wv)
+                w = dlg.getWindow()
+                if w is not None:
+                    w.setLayout(LP.MATCH_PARENT, LP.MATCH_PARENT)
+                dlg.show()
+                self._refs["dlg"] = dlg
+            except Exception as e:
+                print("[help] webview error: %r" % e)
+                return
+            try:
+                Button = autoclass("android.widget.Button")
+                Gravity = autoclass("android.view.Gravity")
+                String = autoclass("java.lang.String")
+                LP = autoclass("android.view.ViewGroup$LayoutParams")
+                FLP = autoclass("android.widget.FrameLayout$LayoutParams")
+                btn = Button(self._activity)
+                btn.setText(cast("java.lang.CharSequence", String("X   CLOSE")))
+                btn.setTextSize(22.0)
+                closer = _CloseListener(dlg)
+                btn.setOnClickListener(closer)
+                blp = FLP(LP.WRAP_CONTENT, LP.WRAP_CONTENT)
+                blp.gravity = Gravity.TOP | Gravity.RIGHT
+                dlg.addContentView(btn, blp)
+                self._refs["closer"] = closer
+            except Exception as e:   # help still shows; close via system Back
+                print("[help] close-button error: %r" % e)
+
+    _HELP_RUNNABLE_CLS = _ShowHelp
+    return _HELP_RUNNABLE_CLS
+
+
 # ==========================================================================
 # Desktop implementation (pygame-ce)
 # ==========================================================================
@@ -107,6 +188,7 @@ class PygameBackend(Backend):
         self.clock = pygame.time.Clock()
         pygame.mouse.set_visible(False)   # we draw our own crosshair
         pygame.event.set_grab(True)       # confine cursor; edge-clicks stay in-game
+        self._android = "ANDROID_ARGUMENT" in os.environ
         self._mouse = (config.SCREEN_W // 2, config.SCREEN_H - 8)
         # Soft-keyboard (text-input) state. Off until name entry asks for it, so
         # the Android keyboard never pops up during play.
@@ -209,10 +291,13 @@ class PygameBackend(Backend):
                 for c in ev.text:
                     if c.isprintable():
                         events.append(("char", c.upper()))
-            elif ev.type == self.pygame.MOUSEMOTION:
+            elif ev.type == self.pygame.MOUSEMOTION and not self._android:
                 self._mouse = self._to_logical(ev.pos)
                 events.append(("move",) + self._mouse)
-            elif ev.type == self.pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            elif (ev.type == self.pygame.MOUSEBUTTONDOWN and ev.button == 1
+                  and not self._android):
+                # On Android we use FINGER events for touch; synthesized mouse
+                # events there are unreliable (e.g. a stray (0,0) down), so skip.
                 self._mouse = self._to_logical(ev.pos)
                 down_ev = ("down",) + self._mouse
                 events.append(down_ev)
@@ -297,72 +382,11 @@ class PygameBackend(Backend):
     def _android_help_webview(self, path):
         with open(path, "r", encoding="utf-8") as f:
             html = f.read()
-        from jnius import autoclass, PythonJavaClass, java_method
+        from jnius import autoclass
         activity = autoclass("org.kivy.android.PythonActivity").mActivity
-
-        class _ShowHelp(PythonJavaClass):
-            __javainterfaces__ = ["java/lang/Runnable"]
-
-            def __init__(self, activity, html):
-                super().__init__()
-                self._activity = activity
-                self._html = html
-
-            @java_method("()V")
-            def run(self):
-                WebView = autoclass("android.webkit.WebView")
-                Dialog = autoclass("android.app.Dialog")
-                Window = autoclass("android.view.Window")
-                FrameLayout = autoclass("android.widget.FrameLayout")
-                Button = autoclass("android.widget.Button")
-                Gravity = autoclass("android.view.Gravity")
-                LP = autoclass("android.view.ViewGroup$LayoutParams")
-                FLP = autoclass("android.widget.FrameLayout$LayoutParams")
-
-                wv = WebView(self._activity)
-                wv.getSettings().setBuiltInZoomControls(True)
-                wv.getSettings().setDisplayZoomControls(False)
-                # Self-contained HTML (base64 images), so a null base URL is fine.
-                wv.loadDataWithBaseURL(None, self._html, "text/html", "utf-8", None)
-
-                dlg = Dialog(self._activity)
-                dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-                # WebView + a big "X CLOSE" button overlaid top-right (the system
-                # Back button also dismisses, but an on-screen button is clearer
-                # and reachable for assistive users).
-                frame = FrameLayout(self._activity)
-                frame.addView(wv, FLP(LP.MATCH_PARENT, LP.MATCH_PARENT))
-                btn = Button(self._activity)
-                btn.setText("✕  CLOSE")
-                btn.setTextSize(20.0)
-                blp = FLP(LP.WRAP_CONTENT, LP.WRAP_CONTENT)
-                blp.gravity = Gravity.TOP | Gravity.RIGHT
-                frame.addView(btn, blp)
-
-                class _Close(PythonJavaClass):
-                    __javainterfaces__ = ["android/view/View$OnClickListener"]
-
-                    def __init__(self, dlg):
-                        super().__init__()
-                        self._dlg = dlg
-
-                    @java_method("(Landroid/view/View;)V")
-                    def onClick(self, v):
-                        self._dlg.dismiss()
-
-                self._closer = _Close(dlg)      # keep a ref (avoid GC)
-                btn.setOnClickListener(self._closer)
-
-                dlg.setContentView(frame)
-                win = dlg.getWindow()
-                if win is not None:
-                    win.setLayout(LP.MATCH_PARENT, LP.MATCH_PARENT)
-                self._dlg = dlg                 # keep a ref
-                dlg.show()
-
-        # Keep a reference so the Runnable isn't GC'd before the UI thread runs it.
-        self._help_runnable = _ShowHelp(activity, html)
+        ShowHelp = _android_help_runnable_cls()
+        self._help_refs = {}                # keep the dialog/listener alive
+        self._help_runnable = ShowHelp(activity, html, self._help_refs)
         activity.runOnUiThread(self._help_runnable)
 
     def set_text_input(self, active):
