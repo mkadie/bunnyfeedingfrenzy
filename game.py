@@ -46,14 +46,19 @@ BTN_PHELP = (92, 122, 58, 20)    # HELP, on the PAUSED overlay (left)
 BTN_YES = (92, 116, 60, 22)      # on the CONFIRM_QUIT overlay
 BTN_NO = (168, 116, 60, 22)
 BTN_SAVE = (90, 98, 140, 22)     # on the ENTER_NAME overlay (inactive until typed)
-BTN_SETTINGS = (58, 122, 92, 16)     # on the TITLE screen
-BTN_CREDITS = (170, 122, 92, 16)     # on the TITLE screen
-BTN_HELP = (284, 3, 32, 26)          # "?" help button, top-right of the TITLE screen
+# TITLE screen: the big START button plus a row of three below it.  (HELP is a
+# labelled row button, not a tiny corner "?" -- corners are hard to hit and sit
+# in the phone's edge-gesture zone.)
+BTN_START = (85, 98, 150, 18)
+BTN_SETTINGS = (10, 120, 95, 18)
+BTN_CREDITS = (113, 120, 94, 18)
+BTN_HELP = (215, 120, 95, 18)
 
-# Touch targets are small on a phone, so menu taps get this much extra slop
-# (logical px) on every side -- much easier to hit (good for assistive use).
-# Buttons are only ~16px tall, so this roughly doubles their effective height.
-TAP_SLOP = 12
+# Touch targets are small on a phone.  Two aids:
+#  * _tap() adds this much slop (logical px) on every side of a button.
+#  * busy screens use _nearest() instead -- a tap picks the closest button, so
+#    there are no dead zones or overlaps (best for assistive/imprecise input).
+TAP_SLOP = 16
 BTN_RETURN = (10, 6, 74, 18)         # on the CREDITS page
 # CONFIG screen
 DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 34, 16, 39, 4
@@ -283,20 +288,71 @@ class Game:
         return (rx - TAP_SLOP <= x <= rx + rw + TAP_SLOP and
                 ry - TAP_SLOP <= y <= ry + rh + TAP_SLOP)
 
+    @staticmethod
+    def _nearest(buttons, x, y, max_dist=None):
+        """Activate the button whose centre is closest to the tap.  This splits
+        the screen into nearest-button regions (no dead zones, no overlap), so
+        an imprecise tap still hits the intended button.  `buttons` is a list of
+        (rect, callback).  With max_dist set, taps farther than that from every
+        button do nothing (returns False)."""
+        best, best_d = None, None
+        for rect, cb in buttons:
+            rx, ry, rw, rh = rect
+            dx = x - (rx + rw / 2.0)
+            dy = y - (ry + rh / 2.0)
+            d = dx * dx + dy * dy
+            if best_d is None or d < best_d:
+                best, best_d = cb, d
+        if best is not None and (max_dist is None or best_d <= max_dist * max_dist):
+            best()
+            return True
+        return False
+
+    # -- small click actions (named so button tables stay readable) --------
+    def _goto_config(self):
+        self.phase = CONFIG
+
+    def _goto_credits(self):
+        self.phase = CREDITS
+
+    def _goto_confirm_quit(self):
+        self.phase = CONFIRM_QUIT
+
+    def _set_aim(self, mode):
+        cfg.set_mode(mode)
+        self.be.rebuild_aim_scheme()
+
+    def _set_fire(self, mode):
+        cfg.set_fire_mode(mode)
+        self.be.rebuild_fire_scheme()
+
+    def _config_buttons(self):
+        """(rect, action) for every Settings-screen button, for _nearest()."""
+        b = [(self._diff_cell(i), lambda i=i: cfg.set_difficulty(i + 1))
+             for i in range(5)]
+        b += [(self._fire_btn(i), lambda m=mode: self._set_fire(m))
+              for i, (_, mode) in enumerate(FIRE_OPTIONS)]
+        b += [(BTN_MOUSE, lambda: self._set_aim("mouse")),
+              (BTN_TOUCH, lambda: self._set_aim("touch")),
+              (BTN_TILT, lambda: self._set_aim("tilt")),
+              (BTN_ADV_ON, lambda: cfg.set_advanced_bunnies(True)),
+              (BTN_ADV_OFF, lambda: cfg.set_advanced_bunnies(False)),
+              (BTN_RES1, lambda: cfg.set_resolution(1)),
+              (BTN_RES2, lambda: cfg.set_resolution(2)),
+              (BTN_BACK, self._goto_title)]
+        return b
+
     def _on_click(self, x, y):
         # The TSSFAA.com credit link (shown on title / game-over / name-entry).
         if self._link_rect is not None and self._in(self._link_rect, x, y):
             self.be.open_url("https://tssfaa.com")
             return
         if self.phase == TITLE:
-            if self._tap(BTN_HELP, x, y):
-                self._open_help()
-            elif self._tap(BTN_SETTINGS, x, y):
-                self.phase = CONFIG
-            elif self._tap(BTN_CREDITS, x, y):
-                self.phase = CREDITS
-            else:
-                self.start()
+            # Nearest-button: a tap anywhere picks the closest of these.
+            self._nearest([(BTN_START, self.start),
+                           (BTN_SETTINGS, self._goto_config),
+                           (BTN_CREDITS, self._goto_credits),
+                           (BTN_HELP, self._open_help)], x, y)
             return
         if self.phase == CREDITS:
             if self._tap(BTN_RETURN, x, y):
@@ -307,34 +363,7 @@ class Game:
                 self.start()
             return
         if self.phase == CONFIG:
-            for i in range(5):
-                if self._tap(self._diff_cell(i), x, y):
-                    cfg.set_difficulty(i + 1)
-                    return
-            for i, (_, mode) in enumerate(FIRE_OPTIONS):
-                if self._tap(self._fire_btn(i), x, y):
-                    cfg.set_fire_mode(mode)
-                    self.be.rebuild_fire_scheme()
-                    return
-            if self._tap(BTN_MOUSE, x, y):
-                cfg.set_mode("mouse")
-                self.be.rebuild_aim_scheme()
-            elif self._tap(BTN_TOUCH, x, y):
-                cfg.set_mode("touch")
-                self.be.rebuild_aim_scheme()
-            elif self._tap(BTN_TILT, x, y):
-                cfg.set_mode("tilt")
-                self.be.rebuild_aim_scheme()
-            elif self._tap(BTN_ADV_ON, x, y):
-                cfg.set_advanced_bunnies(True)
-            elif self._tap(BTN_ADV_OFF, x, y):
-                cfg.set_advanced_bunnies(False)
-            elif self._tap(BTN_RES1, x, y):
-                cfg.set_resolution(1)
-            elif self._tap(BTN_RES2, x, y):
-                cfg.set_resolution(2)
-            elif self._tap(BTN_BACK, x, y):
-                self.phase = TITLE
+            self._nearest(self._config_buttons(), x, y)
             return
         if self.phase == ENTER_NAME:
             # Only the SAVE button records, and only once a name is entered --
@@ -349,25 +378,24 @@ class Game:
                 self._resume_playing()
             return
         if self.phase == PAUSED:
-            if self._tap(BTN_PHELP, x, y):
-                self._open_help()          # stays paused; resume after closing
-            elif self._tap(BTN_QUIT, x, y):
-                self.phase = CONFIRM_QUIT
-            else:
-                self._resume_playing()     # tap anywhere else resumes
+            # HELP/QUIT if the tap is near one; otherwise resume.
+            if not self._nearest([(BTN_PHELP, self._open_help),
+                                  (BTN_QUIT, self._goto_confirm_quit)],
+                                 x, y, max_dist=70):
+                self._resume_playing()
             return
         # PLAYING -- a raw click only works the HUD buttons; the actual throw
         # arrives as a ("fire", ...) event from the active fire scheme.
-        if self._in(BTN_PAUSE, x, y):
+        if self._tap(BTN_PAUSE, x, y):
             self._toggle_pause()
-        elif self._in(BTN_MENU, x, y):
+        elif self._tap(BTN_MENU, x, y):
             self.phase = CONFIRM_QUIT
 
     def _on_fire(self, x, y):
         """Throw a carrot toward (x, y) -- driven by the FIRE_MODE scheme."""
         if self.phase != PLAYING or self.reprieve > 0 or self.start_grace > 0:
             return
-        if self._in(BTN_PAUSE, x, y) or self._in(BTN_MENU, x, y):
+        if self._tap(BTN_PAUSE, x, y) or self._tap(BTN_MENU, x, y):
             return                         # don't throw when aiming at a button
         # Pressing a charged cloud triggers its power-up instead of throwing.
         # (Guarded against re-firing while the effect is still running.)
@@ -821,7 +849,7 @@ class Game:
         self._button("CLICK TO START", cx, 98)
         self._rect_button(BTN_SETTINGS, "SETTINGS", (66, 86, 120))
         self._rect_button(BTN_CREDITS, "CREDITS", (120, 70, 110))
-        self._rect_button(BTN_HELP, "?", (60, 120, 180))   # opens the how-to-play page
+        self._rect_button(BTN_HELP, "HELP", (60, 120, 180))   # opens the how-to-play page
         # Slightly darken behind the credit so it stays legible over the bunny.
         self.be.fill_rect_alpha(0, 144, cfg.SCREEN_W, 68, (8, 10, 22), 120)
         self._draw_credit(cx, 150)
