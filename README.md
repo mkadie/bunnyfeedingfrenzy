@@ -22,6 +22,9 @@ python main.py
 - **Click** to start / restart on the title and game-over screens.
 - **Space** or the on-screen ❚❚ button pauses; the ☰ button (or **Esc**) opens a
   **Quit to menu?** prompt (Y/N). From the title screen, **Esc** quits the app.
+- **HELP** (title row and pause screen) opens an illustrated how-to-play page
+  ([`docs/help.html`](docs/help.html); a browser tab on desktop, an in-app page
+  on Android). Regenerate it with `python docs/build_help.py`.
 - **F11** toggles fullscreen.
 
 Lose a life and the field clears for a short **breather** (`REPRIEVE_PAUSE`,
@@ -69,8 +72,8 @@ Built for assistive-device users (this is an [R.O.A.R.](https://tssfaa.com) proj
 
 Aiming and firing are decoupled from *how* they're produced, so the same game
 logic drives mouse, touch, tilt, or assistive hardware — only the backend's
-input scheme changes. `MODE` selects aiming (today: `mouse`); **`FIRE_MODE`**
-selects how a throw triggers:
+input scheme changes. `MODE` selects aiming (`mouse`, `touch`, or `tilt` —
+tilt/touch are live on Android); **`FIRE_MODE`** selects how a throw triggers:
 
 | `FIRE_MODE` | Throw triggers on… | For |
 |-------------|--------------------|-----|

@@ -23,7 +23,7 @@ source.exclude_patterns = settings.json, highscores.json
 
 version = 1.0
 # versionCode — bump by 1 for every Play Store upload
-android.numeric_version = 5
+android.numeric_version = 6
 
 # python3 + pygame (SDL2) + numpy (sound synthesis) + plyer (accelerometer for
 # TILT aim).  For the "Pew" VOICE fire mode add `audiostream` here too (the live

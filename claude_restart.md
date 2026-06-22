@@ -9,29 +9,57 @@ Read this at the start of a new Claude Code session to restore full context.
 A Python/pygame arcade game (duck-hunt style: throw carrots to feed bunnies),
 built accessibility-first.  Targets:
 - **Desktop** (Linux/Windows/Mac) — working
-- **Android** (Play Store) — build working, **app crashes on launch** (see §4)
+- **Android** (Play Store) — building, installing, and **running on device** (title,
+  play, tilt, voice, on-screen keyboard, in-app help)
 - **RP2350 T-Rex Talker Stim device** — future port
 
 Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 
 ---
 
-## 2. Current state (2026-06-20)
+## 2. Current state (2026-06-21)
 
 | Area | Status |
 |------|--------|
 | Game (desktop) | ✅ Complete and working |
 | Android build | ✅ Builds on THIS Linux box (debug + signed release AAB) |
-| App on device | ✅ Runs on a Pixel 10 Pro: title, play, tilt, voice, on-screen keyboard |
-| **Signed AAB** | ✅ Built 2026-06-20: `~/bff/android/bin/*-release.aab`, **versionCode 5**, signed with upload key (`bffupload`, CN=Michael Kadie), `jar verified` |
-| Play Store | ⏳ App + internal-testing track exist (had crashing v4). **Next: upload the signed v5 AAB** |
-| Git | ✅ All work committed & pushed to `origin/main` (latest: `776477e`) |
+| App on device | ✅ Runs on a Pixel 10 Pro: title, play, tilt, voice, on-screen keyboard, in-app help |
+| Touch accessibility | ✅ Menu taps reliable (nearest-button); illustrated in-app HELP with on-screen CLOSE |
+| **Signed AAB** | ⚠️ The signed **v5** AAB (built 2026-06-20) is now **STALE** — it predates the help system + touch/accessibility fixes + the Android stray-mouse fix. **Rebuild a v6 AAB before uploading.** |
+| Play Store | ⏳ App + internal-testing track exist (had crashing v4). **Next: build & upload a signed v6 AAB** |
+| Git | ✅ All work committed & pushed to `origin/main` (latest: `e9174af`) |
 
-**Primary task**: Upload the signed v5 AAB to the Play internal-testing track
-(Play Console → Testing → Internal testing → new release). Then test on device,
-then closed testing → production.
+**Primary task**: Build a fresh signed AAB (`android/build_aab.sh`, now
+**versionCode 6**) and upload it to the Play internal-testing track (Play Console
+→ Testing → Internal testing → new release). Then test on device, then closed
+testing → production.
 
-### Gameplay/feature work this session (all on `origin/main`)
+### UI / accessibility / help work this session (2026-06-21, all on `origin/main`)
+- **Illustrated in-app HELP**: a self-contained `docs/help.html` (regenerate with
+  `docs/build_help.py`; all screenshots base64-embedded) — picture-first, branches
+  into Tilt+Voice (the hat) / Touch / Mouse, with the trainer backstory. A **HELP
+  button** on the title row and on the pause screen opens it
+  (`game._open_help` → `Backend.open_help_file`). On desktop it opens the browser;
+  on Android it renders in an **in-app WebView dialog with an overlaid "X CLOSE"
+  button** (`backend._android_help_runnable_cls`). `config_basic.HELP_URL` can point
+  the button at a hosted URL instead.
+- **Touch hit-testing made reliable** (`game.py`): busy screens (title, Settings)
+  use **`_nearest()`** — a tap activates the *closest* button (Voronoi regions: no
+  dead zones, no overlap), far better than padded rects on a cramped layout. Other
+  screens use `_tap()` (TAP_SLOP=16 padding). HELP moved out of the corner "?" into
+  the title's SETTINGS|CREDITS|HELP row (corners sit in the edge-gesture zone).
+- **Android stray-mouse fix** (`backend.poll`): on Android a touch also produced a
+  synthesized mouse-down at **(0,0)**; with nearest-button that routed *every* tap
+  to the leftmost button (Settings). Now **mouse events are ignored on Android**
+  (touch uses FINGER events) — this was the "everything goes to Settings" bug.
+- **jnius/WebView lessons** (in `_android_help_runnable_cls`): build the
+  `PythonJavaClass` proxies **once** (re-defining per call crashes jnius); **guard
+  the UI-thread `run()`** so no exception crosses back into JNI (else native crash);
+  `setContentView(WebView)` renders but wrapping it in a FrameLayout leaves it
+  blank — overlay the button with `addContentView`; and `setText` needs an explicit
+  Java `String` cast to `CharSequence` (a bare `str` won't match the overload).
+
+### Gameplay/feature work prior session (all on `origin/main`)
 - **On-screen keyboard** for high-score initials on Android (`Backend.set_text_input`
   + TEXTINPUT in `poll()`); the original ENTER_NAME had no way to type on a phone.
 - **Touch = tap-to-throw** at the touched point, independent of FIRE_MODE
@@ -56,14 +84,6 @@ surface is lost on background and pygame-ce 2.4.1 can't recover it from Python
 (`set_mode` on resume didn't help and caused a flicker storm — reverted). The
 game loop keeps running; only rendering is dead. Doesn't affect normal play.
 Likely needs an SDL-level fix or newer pygame-ce.
-
-> **Launch crash root cause + fix (resolved).** Upstream pygame 2.1.x's Android
-> Setup omitted the `simd_*_avx2.c` sources that *define* `pg_has_avx2` from the
-> `surface` module → `dlopen: cannot locate symbol "pg_has_avx2"` → app died.
-> Fixed by building **pygame-ce 2.4.1** (PyPI sdist) in the local recipe, plus
-> `MAC_ARCH=arm64` to suppress the x86-only `-mavx2` flag pygame-ce's setup.py
-> wrongly added when cross-compiling for ARM. See
-> `android/local_recipes/pygame/__init__.py` for the full write-up.
 
 > **Launch crash root cause + fix (resolved).** Upstream pygame 2.1.x's Android
 > Setup omitted the `simd_*_avx2.c` sources that *define* `pg_has_avx2` from the
@@ -264,10 +284,12 @@ under the `python` tag.
 - Package: `com.tssfaa.bunnyfeedingfrenzy`
 - Keystore alias: `bffupload`; keystore at `~/bff/android/bff-upload.keystore`
   (NOT in repo — transferred from the WSL box)
-- versionCode in spec: **5** / API **35**.  v4 (crashing) was on the internal track.
-- A signed **v5** AAB is built (see §2) and verified — **ready to upload**.
-- Next milestone: upload v5 → test on device → closed test (12 testers × 14 days)
-  → apply for production.  **Bump `android.numeric_version` for every upload.**
+- versionCode in spec: **6** / API **35**.  v4 (crashing) was on the internal track.
+- The earlier signed **v5** AAB is **stale** (predates the help + accessibility +
+  stray-mouse fixes). **Build a fresh v6 AAB** (`android/build_aab.sh`) before
+  uploading — the spec is already bumped to 6.
+- Next milestone: build v6 → upload → test on device → closed test (12 testers ×
+  14 days) → apply for production.  **Bump `android.numeric_version` for every upload.**
 
 ---
 
@@ -292,7 +314,8 @@ under the `python` tag.
 | File | Role |
 |------|------|
 | `main.py` | Entry point / game loop |
-| `backend.py` | Display, input, audio, timing (pygame); `set_pointer()`, `set_text_input()` (soft keyboard), touch tap-to-throw, SFX mic-suppress |
+| `backend.py` | Display, input, audio, timing (pygame); `set_pointer()`, `set_text_input()` (soft keyboard), touch tap-to-throw, SFX mic-suppress, `open_url()`/`open_help_file()` (Android in-app help WebView); ignores mouse events on Android |
+| `game.py` (input) | `_nearest()` / `_tap()` menu hit-testing; `_open_help()`; HELP buttons (title + pause) |
 | `input_schemes.py` | Fire modes: tap, button, dwell, voice (sounddevice/audiostream), autofire |
 | `aim_schemes.py` | Aiming behind the Backend seam: mouse/touch, tilt (accel; landscape axes, smoothing, invert) |
 | `config_basic.py` | Caregiver-facing knobs (mode, fire, difficulty, a11y) |
@@ -305,8 +328,9 @@ under the `python` tag.
 
 ### Accessibility notes
 
-- Internal resolution 320×240, letterboxed to fill screen
-- Touch: `FINGERDOWN/MOTION/UP` events; drag to aim, lift to throw
+- Internal resolution 320×240 (or 640×480 at `RES_SCALE=2`), letterboxed to fill screen
+- Touch: a **tap throws** a carrot at the touched point (no drag/lift), independent
+  of FIRE_MODE; menu taps use nearest-button/`_tap` hit-testing
 - `FIRE_MODE` in `config_basic.py` or Settings screen:
   `click`, `button`, `dwell`, `voice`, `continuous`
 - `ASSISTIVE_MODE = True` — slower, easier, wider hit radius
@@ -314,12 +338,14 @@ under the `python` tag.
 
 ### Android-specific behaviour
 
-- `plyer` provides accelerometer for tilt-aim mode
-- `sounddevice` not available on Android — voice mode falls back to click
+- `plyer` (+ the `android` module) provides the accelerometer for tilt-aim mode
+- `sounddevice` not available on Android — voice "Pew" uses `audiostream` instead
+- In-app help renders in a WebView via `pyjnius` (no browser can read app-private files)
 - `source.dir = ..` — buildozer packages the parent directory
-- Requirements: `python3==3.11.5, hostpython3==3.11.5, pygame, numpy, plyer`
-- Local recipe at `android/local_recipes/pygame/` overrides pygame to 2.1.3
-  (Python 3.11 Cython ABI fix) and sets `SETUPTOOLS_USE_DISTUTILS=stdlib`
+- Requirements: `python3==3.11.5, hostpython3==3.11.5, pygame, numpy, plyer, audiostream, android`
+- Local recipe at `android/local_recipes/pygame/` builds **pygame-ce 2.4.1** (fixes
+  the `pg_has_avx2` launch crash) with `MAC_ARCH=arm64` (suppresses `-mavx2`) and
+  `SETUPTOOLS_USE_DISTUTILS=stdlib`
 
 ---
 

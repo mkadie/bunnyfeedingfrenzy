@@ -38,10 +38,11 @@ FIRE_MODE = "click"
 FULLSCREEN = True            # start filling the monitor (F11 toggles); LCD ignores
 SOUND = True                 # master sound on/off
 
-# What the in-game Help "?" button (title screen) opens.  Blank = open the
-# bundled docs/help.html locally (works on desktop).  On Android a browser
-# can't read the app's private files, so host help.html somewhere and put its
-# URL here (e.g. "https://tssfaa.com/bunny/help.html").
+# What the in-game HELP button (title + pause screens) opens.  Blank = use the
+# bundled docs/help.html: a browser tab on desktop, or an in-app WebView dialog
+# (with an on-screen CLOSE button) on Android, since a browser can't read the
+# app's private files.  Set a URL here (e.g. "https://tssfaa.com/bunny/help.html")
+# to open a hosted page instead.
 HELP_URL = ""
 
 # Graphics resolution / detail set (takes effect on restart):
