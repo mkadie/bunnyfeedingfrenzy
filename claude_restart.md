@@ -35,14 +35,19 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 testing → production.
 
 ### UI / accessibility / help work this session (2026-06-21, all on `origin/main`)
-- **Illustrated in-app HELP**: a self-contained `docs/help.html` (regenerate with
-  `docs/build_help.py`; all screenshots base64-embedded) — picture-first, branches
-  into Tilt+Voice (the hat) / Touch / Mouse, with the trainer backstory. A **HELP
-  button** on the title row and on the pause screen opens it
-  (`game._open_help` → `Backend.open_help_file`). On desktop it opens the browser;
-  on Android it renders in an **in-app WebView dialog with an overlaid "X CLOSE"
-  button** (`backend._android_help_runnable_cls`). `config_basic.HELP_URL` can point
-  the button at a hosted URL instead.
+- **Illustrated HELP** — the **HELP** button (title row + pause screen,
+  `game._open_help`) is **platform-split**:
+  - **Android** → the self-contained `docs/help.html` (regenerate with
+    `docs/build_help.py`; screenshots base64-embedded; picture-first, branches into
+    Tilt+Voice / Touch / Mouse with the trainer backstory) in an **in-app WebView
+    dialog with an overlaid "X CLOSE"** (`backend._android_help_runnable_cls`).
+  - **Desktop / embedded** → an **in-game HELP screen** (`game.HELP` phase,
+    `_draw_help`): a 7-page picture-per-page slideshow that advances on click/puff,
+    with an **X close button** (corner) and Esc; returns to title or pause. A browser
+    tab would open *behind* the full-screen game, so it's rendered in-game instead.
+    Pages use `Backend.image()` (load/cache + blit a scaled PNG) over screenshots
+    staged by `screenshots/make_help_shots.py` (clean basic-mode field/throw/happy/
+    lives scenes). `config_basic.HELP_URL` can point at a hosted page instead.
 - **Touch hit-testing made reliable** (`game.py`): busy screens (title, Settings)
   use **`_nearest()`** — a tap activates the *closest* button (Voronoi regions: no
   dead zones, no overlap), far better than padded rects on a cramped layout. Other

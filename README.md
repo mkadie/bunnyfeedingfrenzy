@@ -22,9 +22,12 @@ python main.py
 - **Click** to start / restart on the title and game-over screens.
 - **Space** or the on-screen ❚❚ button pauses; the ☰ button (or **Esc**) opens a
   **Quit to menu?** prompt (Y/N). From the title screen, **Esc** quits the app.
-- **HELP** (title row and pause screen) opens an illustrated how-to-play page
-  ([`docs/help.html`](docs/help.html); a browser tab on desktop, an in-app page
-  on Android). Regenerate it with `python docs/build_help.py`.
+- **HELP** (title row and pause screen) opens an illustrated how-to-play guide:
+  an **in-game, picture-per-page screen** on desktop (always on top of the
+  full-screen game; click/puff to page, X or Esc to close), and an in-app WebView
+  of [`docs/help.html`](docs/help.html) on Android. Regenerate the in-game
+  screenshots with `python screenshots/make_help_shots.py` and the Android page
+  with `python docs/build_help.py`.
 - **F11** toggles fullscreen.
 
 Lose a life and the field clears for a short **breather** (`REPRIEVE_PAUSE`,
