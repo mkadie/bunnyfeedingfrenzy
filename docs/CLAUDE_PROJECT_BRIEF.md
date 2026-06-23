@@ -78,6 +78,7 @@ Hunt" cap at a thrift shop; and built a Duck-Hunt-style game as the demonstrator
 - A short FAQ / canned replies for common tester questions.
 - A 2–3 sentence app-store "what's new in this test" note.
 - A friendly DM template for following up with people who express interest.
-- Ideas for a 10–15s demo clip script.
+- Refinements to the demo clip (see `docs/DEMO_CLIP_SCRIPT.md`).
 
-*(Companion docs in the repo: `ABOUT.md`, `SEEKING_TESTERS.md`, `HOW_TO_PLAY.md`.)*
+*(Companion docs in the repo: `ABOUT.md`, `SEEKING_TESTERS.md`, `HOW_TO_PLAY.md`,
+`docs/DEMO_CLIP_SCRIPT.md`.)*
