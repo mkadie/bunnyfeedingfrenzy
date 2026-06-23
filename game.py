@@ -47,29 +47,29 @@ HELP_PAGES = [
         "Throw carrots to feed hungry bunnies",
         "before they hop off the screen.",
     ]),
-    ("2_play_action.png", "THE FIELD", [
-        "Bunnies pop out and head for the far",
-        "side. Feed them before they escape!",
+    ("help_field.png", "THE FIELD", [
+        "Bunnies pop out and cross the field.",
+        "Feed them before they escape!",
     ]),
-    ("6_feed_and_throw.png", "THROW A CARROT", [
+    ("help_throw.png", "THROW A CARROT", [
         "Aim AHEAD of a hopping bunny -",
         "carrots arc as they fly, so lead it.",
     ]),
-    ("4_floating.png", "FED & HAPPY", [
+    ("help_happy.png", "FED & HAPPY", [
         "A fed bunny munches the carrot and",
         "floats up happy. You score points!",
     ]),
-    ("5_end.png", "LIVES & GAME OVER", [
-        "Your carrots (top-right) are lives.",
-        "Lose all 3 and it's game over.",
+    ("help_lives.png", "LIVES", [
+        "The carrots (top-right) are your lives.",
+        "A bunny that escapes costs you one.",
+    ]),
+    ("5_end.png", "GAME OVER", [
+        "Lose all 3 carrots and it's game over.",
+        "Beat a top score? Enter your initials!",
     ]),
     ("7_settings.png", "HOW YOU PLAY", [
         "In SETTINGS pick your control:",
         "Mouse, Touch, or Tilt + \"Pew\".",
-    ]),
-    ("8_enter_name.png", "HIGH SCORES", [
-        "Beat a top score? Enter your",
-        "initials on the high-score table.",
     ]),
 ]
 
