@@ -17,7 +17,7 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 
 ---
 
-## 2. Current state (2026-06-21)
+## 2. Current state (2026-06-22)
 
 | Area | Status |
 |------|--------|
@@ -25,14 +25,15 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 | Android build | ✅ Builds on THIS Linux box (debug + signed release AAB) |
 | App on device | ✅ Runs on a Pixel 10 Pro: title, play, tilt, voice, on-screen keyboard, in-app help |
 | Touch accessibility | ✅ Menu taps reliable (nearest-button); illustrated in-app HELP with on-screen CLOSE |
-| **Signed AAB** | ⚠️ The signed **v5** AAB (built 2026-06-20) is now **STALE** — it predates the help system + touch/accessibility fixes + the Android stray-mouse fix. **Rebuild a v6 AAB before uploading.** |
-| Play Store | ⏳ App + internal-testing track exist (had crashing v4). **Next: build & upload a signed v6 AAB** |
-| Git | ✅ All work committed & pushed to `origin/main` (latest: `e9174af`) |
+| **Signed AAB** | ✅ **v6 built & verified 2026-06-22**: `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab` (~47 MB), `jar verified`, signed CN=Michael Kadie / TSSFAA.COM, **versionCode 6** / versionName 1.0. Includes all the launch-crash / stray-mouse / WebView / nearest-button fixes. |
+| Play Store | ⏳ App + internal-testing track exist (had crashing v4). **Next: upload the v6 AAB** |
+| Git | ✅ All work committed & pushed to `origin/main` (latest: `4cab34c`) |
 
-**Primary task**: Build a fresh signed AAB (`android/build_aab.sh`, now
-**versionCode 6**) and upload it to the Play internal-testing track (Play Console
-→ Testing → Internal testing → new release). Then test on device, then closed
-testing → production.
+**Primary task**: Upload the built **v6** AAB (path above) to the Play
+internal-testing track (Play Console → Testing → Internal testing → new release).
+Then test on device, then closed testing → production.  Build it fresh anytime
+with `~/bff/android/build_aab.sh` (incremental; prompts for the keystore pw).
+**Bump `android.numeric_version` to 7 before the next upload.**
 
 ### UI / accessibility / help work this session (2026-06-21, all on `origin/main`)
 - **Illustrated HELP** — the **HELP** button (title row + pause screen,
@@ -289,12 +290,18 @@ under the `python` tag.
 - Package: `com.tssfaa.bunnyfeedingfrenzy`
 - Keystore alias: `bffupload`; keystore at `~/bff/android/bff-upload.keystore`
   (NOT in repo — transferred from the WSL box)
-- versionCode in spec: **6** / API **35**.  v4 (crashing) was on the internal track.
-- The earlier signed **v5** AAB is **stale** (predates the help + accessibility +
-  stray-mouse fixes). **Build a fresh v6 AAB** (`android/build_aab.sh`) before
-  uploading — the spec is already bumped to 6.
-- Next milestone: build v6 → upload → test on device → closed test (12 testers ×
-  14 days) → apply for production.  **Bump `android.numeric_version` for every upload.**
+- versionCode in spec: **6** / API **35**.  v4 (crashing) was on the internal track;
+  v5 was built but never uploaded (stale).
+- **v6 is built & verified** (2026-06-22): `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab`,
+  `jar verified`, signed CN=Michael Kadie / TSSFAA.COM.  Rebuild anytime with
+  `~/bff/android/build_aab.sh` (incremental; honours `P4A_RELEASE_*` env vars or
+  prompts for the keystore pw — run in a real terminal for the prompt).
+- Next milestone: **upload v6** → test on device → closed test (12 testers ×
+  14 days) → apply for production.  **Bump `android.numeric_version` to 7 for the
+  next upload.**
+- To check an AAB without the keystore pw: `jarsigner -verify <aab>` (signature),
+  and `find .buildozer -path '*dists/bunnyfeedingfrenzy*' -name AndroidManifest.xml`
+  → `grep versionCode` (confirms the code that shipped).
 
 ---
 
