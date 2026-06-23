@@ -8,6 +8,9 @@ with a big smile.
 Built in Python with pygame on Windows, and **designed from the ground up to be
 ported to CircuitPython on an RP2350** with a 320×240 colour LCD and mono audio.
 
+📖 **More:** [About](ABOUT.md) · [How to Play](HOW_TO_PLAY.md) ·
+[Seeking Testers](SEEKING_TESTERS.md) (help test the Android build!)
+
 ---
 
 ## Run it (Windows)
