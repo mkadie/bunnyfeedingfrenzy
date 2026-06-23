@@ -36,7 +36,40 @@ RAINBOW = [(228, 3, 3), (255, 140, 0), (255, 237, 0),
 
 # Game phases
 (TITLE, PLAYING, PAUSED, CONFIRM_QUIT, ENTER_NAME, GAMEOVER, CONFIG,
- CREDITS) = range(8)
+ CREDITS, HELP) = range(9)
+
+# In-game HELP screen (desktop / embedded): a click/puff-advances slideshow.
+# Android shows the illustrated docs/help.html WebView instead.  Keep each line
+# short (~36 chars) so it fits the 320px-wide logical screen.
+HELP_PAGES = [
+    ("THE GOAL", [
+        "Throw carrots to FEED the bunnies",
+        "before they hop off the screen.",
+        "",
+        "Fed bunny   =   points",
+        "Escaped bunny   =   lose a carrot",
+        "",
+        "Lose all 3 carrots  =  GAME OVER",
+        "(your carrots are top-right)",
+    ]),
+    ("HOW YOU PLAY", [
+        "Pick your control in SETTINGS:",
+        "",
+        "MOUSE  -  move to aim, click to throw",
+        "TOUCH  -  tap where the carrot lands",
+        "TILT + PEW  -  tilt your head or phone",
+        "to aim, then say \"Pew!\" to throw",
+    ]),
+    ("TIPS", [
+        "Bunnies hop and change direction -",
+        "aim AHEAD of where they are going.",
+        "Carrots arc as they fly, so lead",
+        "the moving bunny with your throw.",
+        "",
+        "Feed one and it floats up happy.",
+        "Beat a top score? Enter your initials!",
+    ]),
+]
 
 # Clickable rects (x, y, w, h), logical pixels.
 BTN_MENU = (2, 2, 18, 14)        # top-left: back to start (with confirm)
@@ -87,6 +120,8 @@ class Game:
         self.tables = highscores.load()
         self.name_buf = ""
         self.quit_requested = False    # set when the player exits from the title
+        self.help_page = 0             # current page on the in-game HELP screen
+        self.help_return_phase = TITLE # where to go when HELP is closed
         self._link_rect = None         # clickable TSSFAA.com link (set while drawn)
         self.sponsors = sponsors.load()
         self.scroll_t = 0.0            # ever-advancing clock for marquees/credits
@@ -245,6 +280,8 @@ class Game:
             self.phase = CONFIRM_QUIT
         elif self.phase == CONFIRM_QUIT:
             self.phase = PLAYING           # Esc cancels the prompt
+        elif self.phase == HELP:
+            self.phase = self.help_return_phase
         elif self.phase in (ENTER_NAME, GAMEOVER, CONFIG, CREDITS):
             self._goto_title()
 
@@ -266,14 +303,22 @@ class Game:
         self.phase = TITLE
 
     def _open_help(self):
-        """Open the illustrated how-to-play page from the title's '?' button."""
-        if cfg.HELP_URL:                   # hosted page (works on any platform)
-            self.be.open_url(cfg.HELP_URL)
+        """Show how-to-play.  On Android the illustrated docs/help.html pops up
+        in an in-app WebView (it comes to the front).  On desktop/embedded a
+        browser tab would open BEHIND the full-screen game, so show the in-game
+        HELP screen instead -- it's always on top and needs no browser."""
+        import os
+        if "ANDROID_ARGUMENT" in os.environ:
+            if cfg.HELP_URL:
+                self.be.open_url(cfg.HELP_URL)
+            else:
+                p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                 "docs", "help.html")
+                self.be.open_help_file(p)
             return
-        import os                          # else the bundled local page
-        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         "docs", "help.html")
-        self.be.open_help_file(p)
+        self.help_return_phase = self.phase    # title or pause -- return there
+        self.help_page = 0
+        self.phase = HELP
 
     @staticmethod
     def _in(rect, x, y):
@@ -344,6 +389,12 @@ class Game:
 
     def _on_click(self, x, y):
         # The TSSFAA.com credit link (shown on title / game-over / name-entry).
+        if self.phase == HELP:
+            # Any click/puff advances; past the last page closes back.
+            self.help_page += 1
+            if self.help_page >= len(HELP_PAGES):
+                self.phase = self.help_return_phase
+            return
         if self._link_rect is not None and self._in(self._link_rect, x, y):
             self.be.open_url("https://tssfaa.com")
             return
@@ -622,6 +673,8 @@ class Game:
             self._draw_title()
         elif self.phase == CREDITS:
             self._draw_credits_page()
+        elif self.phase == HELP:
+            self._draw_help()
         elif self.phase == CONFIG:
             self._draw_config()
         elif self.phase == PAUSED:
@@ -908,6 +961,24 @@ class Game:
         for k in range(w // tw + 3):
             self.be.text(text, base + k * tw, y, (255, 226, 120), size=8, bold=True)
         self.be.clip(None)
+
+    def _draw_help(self):
+        self._panel(0, cfg.SCREEN_H)
+        cx = cfg.SCREEN_W // 2
+        page = max(0, min(self.help_page, len(HELP_PAGES) - 1))
+        heading, lines = HELP_PAGES[page]
+        self.be.text("HOW TO PLAY", cx, 12, (255, 255, 255), center=True, size=14, bold=True)
+        self.be.text(heading, cx, 33, MAGENTA, center=True, size=11, bold=True)
+        y = 58
+        for ln in lines:
+            if ln:
+                self.be.text(ln, cx, y, (235, 235, 240), center=True, size=10)
+            y += 16
+        self.be.text("PAGE %d OF %d" % (page + 1, len(HELP_PAGES)), cx, 200,
+                     (150, 170, 200), center=True, size=9, bold=True)
+        last = page >= len(HELP_PAGES) - 1
+        hint = "Click / puff to CLOSE" if last else "Click / puff for more  >"
+        self.be.text(hint, cx, 220, (255, 226, 96), center=True, size=10, bold=True)
 
     def _draw_credits_page(self):
         self._panel(0, cfg.SCREEN_H)
