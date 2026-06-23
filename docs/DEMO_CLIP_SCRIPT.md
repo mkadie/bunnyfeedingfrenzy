@@ -62,5 +62,17 @@ audio/video sync is easy in editing.
 - Add **captions/subtitles** for the spoken "Pew!" so it reads while muted.
 - Reddit/Discord like **≤ 30s, looping, punchy**; put the hook in the first 2s.
 
+## Ready-made caption files
+
+Drop one of these into your editor (or upload alongside the video) — the cue
+timings match the shot list above. Replace `[OPT-IN LINK]` in the last cue first.
+
+- [`demo_captions_20s.srt`](demo_captions_20s.srt) — for the full ~20s clip
+- [`demo_captions_12s.srt`](demo_captions_12s.srt) — for the 12s cut-down
+
+If your editor balks at the emoji, just delete them — the timing still works.
+
+---
+
 *Companion docs: [`SEEKING_TESTERS.md`](../SEEKING_TESTERS.md) ·
 [`ABOUT.md`](../ABOUT.md) · [`HOW_TO_PLAY.md`](../HOW_TO_PLAY.md)*
