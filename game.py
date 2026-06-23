@@ -38,36 +38,38 @@ RAINBOW = [(228, 3, 3), (255, 140, 0), (255, 237, 0),
 (TITLE, PLAYING, PAUSED, CONFIRM_QUIT, ENTER_NAME, GAMEOVER, CONFIG,
  CREDITS, HELP) = range(9)
 
-# In-game HELP screen (desktop / embedded): a click/puff-advances slideshow.
-# Android shows the illustrated docs/help.html WebView instead.  Keep each line
-# short (~36 chars) so it fits the 320px-wide logical screen.
+# In-game HELP screen (desktop / embedded): a picture-per-page slideshow that
+# advances on click/puff, with an X close button.  Each entry is
+# (screenshot filename, heading, [explanation lines, ~38 chars max]).  Android
+# shows the illustrated docs/help.html WebView instead.
 HELP_PAGES = [
-    ("THE GOAL", [
-        "Throw carrots to FEED the bunnies",
+    ("1_title.png", "WELCOME", [
+        "Throw carrots to feed hungry bunnies",
         "before they hop off the screen.",
-        "",
-        "Fed bunny   =   points",
-        "Escaped bunny   =   lose a carrot",
-        "",
-        "Lose all 3 carrots  =  GAME OVER",
-        "(your carrots are top-right)",
     ]),
-    ("HOW YOU PLAY", [
-        "Pick your control in SETTINGS:",
-        "",
-        "MOUSE  -  move to aim, click to throw",
-        "TOUCH  -  tap where the carrot lands",
-        "TILT + PEW  -  tilt your head or phone",
-        "to aim, then say \"Pew!\" to throw",
+    ("2_play_action.png", "THE FIELD", [
+        "Bunnies pop out and head for the far",
+        "side. Feed them before they escape!",
     ]),
-    ("TIPS", [
-        "Bunnies hop and change direction -",
-        "aim AHEAD of where they are going.",
-        "Carrots arc as they fly, so lead",
-        "the moving bunny with your throw.",
-        "",
-        "Feed one and it floats up happy.",
-        "Beat a top score? Enter your initials!",
+    ("6_feed_and_throw.png", "THROW A CARROT", [
+        "Aim AHEAD of a hopping bunny -",
+        "carrots arc as they fly, so lead it.",
+    ]),
+    ("4_floating.png", "FED & HAPPY", [
+        "A fed bunny munches the carrot and",
+        "floats up happy. You score points!",
+    ]),
+    ("5_end.png", "LIVES & GAME OVER", [
+        "Your carrots (top-right) are lives.",
+        "Lose all 3 and it's game over.",
+    ]),
+    ("7_settings.png", "HOW YOU PLAY", [
+        "In SETTINGS pick your control:",
+        "Mouse, Touch, or Tilt + \"Pew\".",
+    ]),
+    ("8_enter_name.png", "HIGH SCORES", [
+        "Beat a top score? Enter your",
+        "initials on the high-score table.",
     ]),
 ]
 
@@ -93,6 +95,7 @@ BTN_HELP = (215, 120, 95, 18)
 #    there are no dead zones or overlaps (best for assistive/imprecise input).
 TAP_SLOP = 16
 BTN_RETURN = (10, 6, 74, 18)         # on the CREDITS page
+BTN_HELPX = (286, 4, 28, 22)         # "X" close button on the HELP screen (top-right)
 # CONFIG screen
 DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 34, 16, 39, 4
 BTN_MOUSE = (59, 79, 62, 16)
@@ -390,7 +393,10 @@ class Game:
     def _on_click(self, x, y):
         # The TSSFAA.com credit link (shown on title / game-over / name-entry).
         if self.phase == HELP:
-            # Any click/puff advances; past the last page closes back.
+            if self._tap(BTN_HELPX, x, y):     # X in the corner closes
+                self.phase = self.help_return_phase
+                return
+            # Any other click/puff advances; past the last page closes back.
             self.help_page += 1
             if self.help_page >= len(HELP_PAGES):
                 self.phase = self.help_return_phase
@@ -963,22 +969,30 @@ class Game:
         self.be.clip(None)
 
     def _draw_help(self):
+        import os
         self._panel(0, cfg.SCREEN_H)
         cx = cfg.SCREEN_W // 2
         page = max(0, min(self.help_page, len(HELP_PAGES) - 1))
-        heading, lines = HELP_PAGES[page]
-        self.be.text("HOW TO PLAY", cx, 12, (255, 255, 255), center=True, size=14, bold=True)
-        self.be.text(heading, cx, 33, MAGENTA, center=True, size=11, bold=True)
-        y = 58
+        img_name, heading, lines = HELP_PAGES[page]
+        self.be.text(heading, cx, 8, MAGENTA, center=True, size=12, bold=True)
+
+        # One screenshot per page (4:3), centred under the heading.
+        iw, ih = 180, 135
+        ix, iy = cx - iw // 2, 26
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "screenshots", img_name)
+        self.be.image(path, ix, iy, iw, ih)     # ok if missing -- text still informs
+
+        y = iy + ih + 9
         for ln in lines:
-            if ln:
-                self.be.text(ln, cx, y, (235, 235, 240), center=True, size=10)
-            y += 16
-        self.be.text("PAGE %d OF %d" % (page + 1, len(HELP_PAGES)), cx, 200,
+            self.be.text(ln, cx, y, (235, 235, 240), center=True, size=10)
+            y += 15
+        self.be.text("PAGE %d OF %d" % (page + 1, len(HELP_PAGES)), cx, 205,
                      (150, 170, 200), center=True, size=9, bold=True)
         last = page >= len(HELP_PAGES) - 1
         hint = "Click / puff to CLOSE" if last else "Click / puff for more  >"
-        self.be.text(hint, cx, 220, (255, 226, 96), center=True, size=10, bold=True)
+        self.be.text(hint, cx, 221, (255, 226, 96), center=True, size=10, bold=True)
+        self._rect_button(BTN_HELPX, "X", (200, 70, 70))
 
     def _draw_credits_page(self):
         self._panel(0, cfg.SCREEN_H)

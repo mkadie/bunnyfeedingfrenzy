@@ -56,6 +56,8 @@ class Backend(ABC):
     @abstractmethod
     def text_width(self, s, size=8, bold=False): ...
     @abstractmethod
+    def image(self, path, x, y, w, h): ...   # blit an image file to a logical rect
+    @abstractmethod
     def clip(self, rect): ...         # restrict drawing to a rect (or None)
     @abstractmethod
     def present(self): ...
@@ -199,6 +201,7 @@ class PygameBackend(Backend):
             pass
         self._fonts = {}                  # (size, bold) -> Font
         self._surf_cache = {}             # (id(sprite), flip) -> Surface
+        self._img_cache = {}              # (path, w, h) -> scaled Surface (or None)
         self._sounds = _build_sounds(pygame) if self._audio else {}
         self._music_ch = None
         self._dt = 0.0
@@ -494,6 +497,26 @@ class PygameBackend(Backend):
             r = self.res
             self.frame.set_clip((int(rect[0] * r), int(rect[1] * r),
                                  int(rect[2] * r), int(rect[3] * r)))
+
+    def image(self, path, x, y, w, h):
+        """Blit an image file scaled to logical rect (x, y, w, h).  Cached by
+        (path, scaled size).  Returns False if it can't be loaded (e.g. the
+        screenshots aren't bundled), so callers can fall back to text."""
+        r = self.res
+        key = (path, int(w * r), int(h * r))
+        if key not in self._img_cache:
+            try:
+                raw = self.pygame.image.load(path)
+                self._img_cache[key] = self.pygame.transform.smoothscale(
+                    raw, (int(w * r), int(h * r)))
+            except Exception as e:
+                print("[image] load failed %s: %s" % (path, e))
+                self._img_cache[key] = None
+        surf = self._img_cache[key]
+        if surf is None:
+            return False
+        self.frame.blit(surf, (int(x * r), int(y * r)))
+        return True
 
     def present(self):
         self.win.fill((0, 0, 0))
