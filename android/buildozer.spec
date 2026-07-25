@@ -56,8 +56,10 @@ android.allow_backup = 1
 # --- Play Store release (.aab) ---------------------------------------------
 # `buildozer android release` produces an .aab with this set (vs an .apk).
 android.release_artifact = aab
-# Google Play requires a recent target API for new apps (34 as of 2024+).
-android.api = 35
+# Google Play target API policy: from 2026-08-31 new apps AND updates must
+# target Android 16 (API 36) or higher, so we target 36.  minapi stays at 24
+# (Android 7.0) for broad device coverage.
+android.api = 36
 android.minapi = 24
 android.ndk_api = 24
 # Release signing is read from env vars at build time (see RELEASE.md):
