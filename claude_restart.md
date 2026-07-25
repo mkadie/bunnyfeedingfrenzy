@@ -217,14 +217,19 @@ rm -rf ~/bff/android/.buildozer/android/platform/build-*/build/venv   # recreate
 Only needed once per hostpython3 build (i.e. after `buildozer android clean`
 or a fresh machine).
 
-### Fix B — project.properties must target API 35 (after first dist build)
+### Fix B — dist project.properties must match android.api (after first dist build)
+
+buildozer preserves the dist's `project.properties` across builds, so when you
+**bump `android.api`** (e.g. 35 → 36) also update this file, or the dist keeps
+compiling against the old target:
 
 ```bash
-echo "target=android-35" > \
+echo "target=android-36" > \
   ~/bff/android/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a/dists/bunnyfeedingfrenzy/project.properties
 ```
 
-buildozer preserves this file on subsequent builds.
+Also make sure the SDK platform is installed + licensed:
+`sdkmanager "platforms;android-36"` and `yes | sdkmanager --licenses`.
 
 ### Fix C — pygame-ce + `-mavx2` (the on-device launch crash)
 
@@ -290,12 +295,14 @@ under the `python` tag.
 - Package: `com.tssfaa.bunnyfeedingfrenzy`
 - Keystore alias: `bffupload`; keystore at `~/bff/android/bff-upload.keystore`
   (NOT in repo — transferred from the WSL box)
-- versionCode in spec: **6** / API **35**.  v4 (crashing) was on the internal track;
-  v5 was built but never uploaded (stale).
-- **v6 is built & verified** (2026-06-22): `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab`,
-  `jar verified`, signed CN=Michael Kadie / TSSFAA.COM.  Rebuild anytime with
-  `~/bff/android/build_aab.sh` (incremental; honours `P4A_RELEASE_*` env vars or
-  prompts for the keystore pw — run in a real terminal for the prompt).
+- Spec now: versionCode **7** / **API 36** (target Android 16).  Google Play
+  requires new apps & updates to target API 36 from **2026-08-31**.  v4 (crashing)
+  was on the internal track; v5 built-never-uploaded; **v6** was built & verified
+  (2026-06-22) but at API 35 — the **next build will be v7 at API 36**.
+- Build with `~/bff/android/build_aab.sh` (incremental; honours `P4A_RELEASE_*`
+  env vars or prompts for the keystore pw — run in a real terminal for the prompt).
+  The `android-36` platform is installed + licensed and the dist `project.properties`
+  is set to `target=android-36`, so the v7 build is ready to go.
 - Next milestone: **upload v6** → test on device → closed test (12 testers ×
   14 days) → apply for production.  **Bump `android.numeric_version` to 7 for the
   next upload.**
