@@ -17,23 +17,28 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 
 ---
 
-## 2. Current state (2026-06-22)
+## 2. Current state (2026-07-25)
 
 | Area | Status |
 |------|--------|
 | Game (desktop) | ✅ Complete and working |
-| Android build | ✅ Builds on THIS Linux box (debug + signed release AAB) |
-| App on device | ✅ Runs on a Pixel 10 Pro: title, play, tilt, voice, on-screen keyboard, in-app help |
+| Android build | ✅ Builds on THIS Linux box (debug + signed release AAB), now at **API 36** |
+| App on device | ✅ v7 (API 36) runs on a Pixel 10 Pro: title, play, tilt, voice, on-screen keyboard, in-app help (verified via debug APK 2026-07-25) |
 | Touch accessibility | ✅ Menu taps reliable (nearest-button); illustrated in-app HELP with on-screen CLOSE |
-| **Signed AAB** | ✅ **v6 built & verified 2026-06-22**: `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab` (~47 MB), `jar verified`, signed CN=Michael Kadie / TSSFAA.COM, **versionCode 6** / versionName 1.0. Includes all the launch-crash / stray-mouse / WebView / nearest-button fixes. |
-| Play Store | ⏳ App + internal-testing track exist (had crashing v4). **Next: upload the v6 AAB** |
-| Git | ✅ All work committed & pushed to `origin/main` (latest: `4cab34c`) |
+| **Signed AAB** | ✅ **v7 built & verified 2026-07-25**: `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab` (~47 MB), `jar verified`, signed CN=Michael Kadie / TSSFAA.COM, **versionCode 7** / **targetSdk 36** / minSdk 24 / versionName 1.0. |
+| Play Store | ⏳ App + internal-testing track exist (had crashing v4; v6 was installed for testing). **Next: upload the v7 AAB.** |
+| Git | ✅ All work committed & pushed to `origin/main` |
 
-**Primary task**: Upload the built **v6** AAB (path above) to the Play
+**Primary task**: Upload the built **v7** AAB (path above) to the Play
 internal-testing track (Play Console → Testing → Internal testing → new release).
 Then test on device, then closed testing → production.  Build it fresh anytime
 with `~/bff/android/build_aab.sh` (incremental; prompts for the keystore pw).
-**Bump `android.numeric_version` to 7 before the next upload.**
+The spec is already bumped to **versionCode 8** for the *next* upload after v7.
+
+> **Note (2026-07-25):** the phone currently has the **v7 debug APK** installed
+> (I uninstalled the Play v6 to sideload it — debug vs release signing conflict).
+> Reinstall from the Play internal-test link after uploading v7 to get back on the
+> Play-signed track.
 
 ### UI / accessibility / help work this session (2026-06-21, all on `origin/main`)
 - **Illustrated HELP** — the **HELP** button (title row + pause screen,
@@ -295,17 +300,22 @@ under the `python` tag.
 - Package: `com.tssfaa.bunnyfeedingfrenzy`
 - Keystore alias: `bffupload`; keystore at `~/bff/android/bff-upload.keystore`
   (NOT in repo — transferred from the WSL box)
-- Spec now: versionCode **7** / **API 36** (target Android 16).  Google Play
-  requires new apps & updates to target API 36 from **2026-08-31**.  v4 (crashing)
-  was on the internal track; v5 built-never-uploaded; **v6** was built & verified
-  (2026-06-22) but at API 35 — the **next build will be v7 at API 36**.
+- Spec now: versionCode **8** / **API 36** (target Android 16), staged for the
+  *next* upload.  Google Play requires new apps & updates to target API 36 from
+  **2026-08-31**.  History: v4 (crashing, on the internal track); v5
+  (built-never-uploaded, API 35); v6 (built & verified 2026-06-22, API 35,
+  installed for testing); **v7** (built & verified 2026-07-25, API 36) — *the AAB
+  to upload now*.
+- **v7 signed AAB** (2026-07-25): `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab`,
+  `jar verified`, CN=Michael Kadie / TSSFAA.COM, versionCode 7 / targetSdk 36.
 - Build with `~/bff/android/build_aab.sh` (incremental; honours `P4A_RELEASE_*`
   env vars or prompts for the keystore pw — run in a real terminal for the prompt).
   The `android-36` platform is installed + licensed and the dist `project.properties`
-  is set to `target=android-36`, so the v7 build is ready to go.
-- Next milestone: **upload v6** → test on device → closed test (12 testers ×
-  14 days) → apply for production.  **Bump `android.numeric_version` to 7 for the
-  next upload.**
+  is set to `target=android-36`.  **Note:** the spec is now versionCode **8**, so a
+  fresh `build_aab.sh` run would produce v8 — only re-run it after v7 is uploaded.
+- Next milestone: **upload v7** → test on device → closed test (12 testers ×
+  14 days) → apply for production.  **Bump `android.numeric_version` for every upload
+  (already at 8 for the round after v7).**
 - To check an AAB without the keystore pw: `jarsigner -verify <aab>` (signature),
   and `find .buildozer -path '*dists/bunnyfeedingfrenzy*' -name AndroidManifest.xml`
   → `grep versionCode` (confirms the code that shipped).
