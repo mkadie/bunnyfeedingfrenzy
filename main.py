@@ -64,12 +64,60 @@ def main():
 # frame at a time via a module-scope `_ios_tick` -- a blocking while-loop would
 # hang the iOS UI.  Set up the game once here and expose the per-frame callback;
 # do NOT enter the desktop loop below.
+#
+# Crash visibility: TestFlight testers have no dev tools, and iOS buries Python
+# tracebacks in a generic crash report.  So any exception (at setup or in a
+# frame) is written to ~/Documents/bff_error.log AND painted on screen, instead
+# of crashing to the springboard -- a tester can just screenshot it.
 if sys.platform == "ios":
-    _ios_be = PygameBackend()
-    _ios_game = Game(_ios_be)
+    _ios_be = None
+    _ios_game = None
+    _ios_error = None
+
+    def _ios_log_error(tb):
+        try:
+            with open(os.path.expanduser("~/Documents/bff_error.log"), "w") as f:
+                f.write(tb)
+        except OSError:
+            pass
+
+    def _ios_show_error(tb):
+        """Best-effort on-screen traceback (own display; no game backend needed)."""
+        try:
+            import pygame
+            if not pygame.get_init():
+                pygame.init()
+            screen = pygame.display.get_surface() or pygame.display.set_mode((0, 0))
+            screen.fill((20, 20, 32))
+            font = pygame.font.SysFont(None, 20)
+            y = 12
+            for line in tb.splitlines()[-26:]:
+                screen.blit(font.render(line[:84], True, (255, 120, 120)), (8, y))
+                y += 22
+            pygame.display.flip()
+        except Exception:
+            pass
+
+    try:
+        _ios_be = PygameBackend()
+        _ios_game = Game(_ios_be)
+    except Exception:
+        import traceback
+        _ios_error = traceback.format_exc()
+        _ios_log_error(_ios_error)
 
     def _ios_tick():
-        _step(_ios_be, _ios_game)
+        global _ios_error
+        if _ios_error is not None:
+            _ios_show_error(_ios_error)
+            return
+        try:
+            _step(_ios_be, _ios_game)
+        except Exception:
+            import traceback
+            _ios_error = traceback.format_exc()
+            _ios_log_error(_ios_error)
+            _ios_show_error(_ios_error)
 
 
 # Desktop / embedded entry point.  Skipped on iOS (pygame-ios renames this file

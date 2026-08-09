@@ -1,164 +1,284 @@
-# Bunny Feeding Frenzy — iOS build
+# Bunny Feeding Frenzy — iOS build & release
 
-The iOS version is the **same Python/pygame game**, wrapped into an Xcode project
-with **[pygame-ios](https://github.com/seekerluke/pygame-ios)**. No game rewrite —
-the existing code already handles touch, and the first iOS release is
-**touch-only** (tilt and voice are disabled in-app; see below).
+Port the game to iOS → TestFlight → App Store. Work runs on a rented **Scaleway
+Apple-silicon Mac mini**, driven over **SSH from the Linux box** (VNC only for the
+few unavoidable GUI dialogs).
 
-> Build on **macOS** with **Xcode** (a Scaleway cloud Mac works). Unlike the
-> Android build, this cannot be done on Linux — Apple's toolchain is Mac-only.
-
----
-
-## Why pygame-ios (and not buildozer/kivy-ios)
-
-The Android build uses **python-for-android**, which ships a **pygame recipe**.
-The iOS counterpart, **kivy-ios**, has recipes for SDL2, numpy, plyer, etc. but
-**no pygame recipe** — it was built for Kivy, not pygame. So the buildozer flow
-does not carry over.
-
-`pygame-ios` instead drops your game into a prebuilt **SDL2 / Python-3.13 iOS
-XCFramework** Xcode template (the same Apple-Python tech BeeWare uses). It keeps
-the pygame code as-is.
-
-> ⚠️ **Spike first.** pygame-ios is community software; the author notes it is
-> "not production ready" and that **App Store builds are untested**. So the plan
-> is: get it running on a device, then **validate a TestFlight upload EARLY**
-> (see the checklist). If submission is blocked, the fallback is a Kivy-based
-> backend on the mature kivy-ios toolchain — the game's `Backend` abstraction is
-> already the seam for that.
+> **This game is pygame, not Kivy.** An earlier prep handoff called it "a
+> Kivy/Python game" and pointed at kivy-ios — but there is no Kivy in this repo,
+> and **kivy-ios has no pygame recipe**. So we use the
+> **[pygame-ios](https://github.com/seekerluke/pygame-ios)** wrapper instead
+> (SDL2 / Python-3.13 iOS XCFramework). Everything else from the handoff — SSH,
+> tmux, Scaleway, API-key signing, the hard rules — still applies and is folded
+> in below.
 
 ---
 
-## What's already done in the code (so the iOS build "just works")
+## Fixed facts (do not re-derive)
 
-These are committed and platform-guarded — desktop and Android are unchanged:
+| Item | Value |
+|---|---|
+| App name | Bunny Feeding Frenzy |
+| **iOS Bundle ID** | **`com.kadie.bunnyfeedingfrenzy`** (≠ Android's `com.tssfaa.…`; they're independent) |
+| Xcode project/scheme | `BunnyFeedingFrenzy` (CamelCase, alphanumeric) |
+| Apple Developer | Individual, active, paid; App Store Connect fully set up |
+| Signing | App Store Connect **API key** (`.p8` + Key ID + Issuer ID) — user has it |
+| v1.0 scope | **Touch only** (tilt + voice deferred to v1.1) |
+| Devices | **Universal** — iPhone + iPad (`TARGETED_DEVICE_FAMILY = 1,2`) |
+| Min iOS | **15.0** |
+| Cloud Mac | Scaleway Apple silicon **M1**, **fr-par**, ~€0.11/hr, 24h min lease |
+| pygame-ce (iOS) | **2.5.6** (newest the pygame-ios template supports) |
 
-- **Touch-only enforced on iOS.** `config.unsupported_modes()` returns
-  `{tilt, voice}` on iOS. Saved settings are coerced to `touch`/`click` on load,
-  and the setters refuse those modes. The Settings screen greys the **TILT** and
-  **VOICE** buttons (inert, with "coming soon" notes).
-- **iOS touch input.** The Android synthesized-mouse-event filter (which fixed a
-  tap-misrouting bug) now also covers iOS (`backend.py` `self._touch`).
-- **Writable saves.** `main.py` points `BFF_DATA_DIR` at `~/Documents` on iOS.
-- **Sound degrades to silence** if numpy isn't present, instead of crashing —
-  so the first build can skip the numpy iOS wheel entirely.
-- **iOS run loop.** `main.py` defines a module-scope **`_ios_tick`** (one frame
-  per call). The normal blocking loop would hang iOS; on iOS the native SDL
-  animation callback drives `_ios_tick`. The desktop `main()` is guarded off on
-  iOS.
+## Hard rules
 
-Because it's touch-only, the app needs **no microphone or motion permissions** →
-a simpler App Store privacy review.
+- **Never enable FileVault** on the Mac mini (permanently locks out a headless box).
+- **Never delete/recreate the Mac mini** (reinstall wipes the disk — hours of setup).
+- **Do not enable Scaleway "auto-delete after 24h"** at creation.
+- **The user enters all credentials** — Apple ID, 2FA, payments, App Store Connect.
+  Prompt them; never attempt these yourself.
+- **Run every long job inside `tmux`** — Paris SSH sessions drop.
+- v1.0 must request **no camera, mic, or motion** permissions. Disable a code path
+  rather than add a permission. (Already handled: `config.unsupported_modes()`
+  disables tilt/voice on iOS.)
 
 ---
 
-## 1. Prerequisites (on the Mac)
+## What the code prep already did (branch `ios-prep`, all platform-guarded)
 
-- **macOS + Xcode** from the App Store. Then:
-  ```bash
-  xcode-select --install                 # command-line tools
-  sudo xcodebuild -license accept
-  ```
-- **Python 3** (Homebrew is fine): `brew install python`
-- **pygame-ios**:
-  ```bash
-  pip install pygame-ios
-  ```
-- An **Apple Developer Program** membership (you have this) for signing +
-  TestFlight/App Store.
+Desktop and Android are unchanged. On iOS:
+- Touch-only enforced (`config.unsupported_modes()` → `{tilt, voice}`; settings
+  coerce to touch/click; Settings screen greys them "coming soon").
+- Synthesized-mouse-event filter extended to iOS (`backend.self._touch`) — no
+  tap-misroute.
+- `BFF_DATA_DIR` → `~/Documents` for writable saves.
+- **Sound degrades to silence** if numpy is absent (skip the numpy iOS wheel).
+- **`_ios_tick`** per-frame entry with a **crash-visibility wrapper**: any
+  exception writes `~/Documents/bff_error.log` and paints the traceback on screen
+  (a TestFlight tester can just screenshot it) instead of crashing to springboard.
 
-## 2. Generate the Xcode project
+---
 
-From this repo checked out on the Mac:
+## Phase 1 — SSH key (on the Linux box)
 
 ```bash
-cd ios
-./build_ios.sh
+ls -la ~/.ssh/id_ed25519.pub 2>/dev/null || \
+  ssh-keygen -t ed25519 -C "scaleway-mac" -f ~/.ssh/id_ed25519   # empty passphrase ok
+cat ~/.ssh/id_ed25519.pub
 ```
 
-`build_ios.sh` stages a **clean copy** of the game into `ios/stage/` (all `*.py`
-plus the `screenshots/*.png` the in-game HELP screen shows — the Android build
-skips those because it uses a WebView, but iOS uses the picture-help screen), then
-runs:
+The public key **must be uploaded to Scaleway BEFORE the Mac is created** — it's
+injected at install time; if missing, the only fix is a full reinstall.
+
+## Phase 2 — Scaleway (user, in browser)
+
+1. `console.scaleway.com` → Organization → **SSH Keys** → add the Phase 1 key; confirm it lists.
+2. Bare Metal → **Apple silicon → Create Mac mini**: model **M1**, zone **fr-par**,
+   macOS **current stable (not beta)**, **auto-delete after 24h = OFF**.
+3. Wait ~10–15 min. Report back **IP**, **username**, **VNC port** from Overview.
+
+## Phase 3 — SSH config (Linux)
 
 ```bash
-pygame_ios . main.py 2.5.6
+cat >> ~/.ssh/config <<'EOF'
+
+Host macmini
+    HostName <IP>
+    User <USERNAME>
+    IdentityFile ~/.ssh/id_ed25519
+    ServerAliveInterval 60
+    ServerAliveCountMax 10
+EOF
+ssh macmini 'sw_vers && uname -m'          # expect macOS info + arm64
 ```
 
-- `main.py` becomes the app's `__main__.py`; its `_ios_tick` drives each frame.
-- **pygame-ce 2.5.6** is the newest version the template supports today (desktop
-  runs 2.5.7 — pygame-ios builds its own pygame, so the platforms stay
-  independent; bump this in `build_ios.sh` when the
-  [template list](https://github.com/seekerluke/pygame-ios-templates/blob/main/patches/pygame-ce.json)
-  adds a newer one).
+The `ServerAlive*` lines are not optional — LA↔Paris sessions die silently without them.
 
-## 3. In Xcode
+## Phase 4 — Provision the Mac (over SSH)
 
-Open the generated `.xcodeproj` in `ios/stage/`, then set:
+```bash
+ssh macmini
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+# follow the PATH note Homebrew prints (adds /opt/homebrew/bin)
+brew install tmux git python@3.13
+tmux new -s bff        # detach: Ctrl-b d   reattach: tmux attach -t bff
+```
 
-| Setting | Value |
-|---------|-------|
-| **Display name** | `Bunny Feeding Frenzy` |
-| **Bundle Identifier** | `com.tssfaa.bunnyfeedingfrenzy` (matches the Android package) |
-| **Version** (`CFBundleShortVersionString`) | `1.0` |
-| **Build** (`CFBundleVersion`) | `1` (increment per upload) |
-| **Signing → Team** | your R.O.A.R. / TSSFAA Apple Developer team (enable *Automatically manage signing*) |
-| **Deployment target** | iOS 13.0+ |
-| **Device orientation** | **Landscape only** (uncheck Portrait) — the game is landscape |
-| **App icon / Launch screen** | add art in the asset catalog |
+## Phase 5 — Xcode (~40 GB, hours — inside tmux)
 
-> Metadata (name, icon, bundle id) is edited **in Xcode** and is **not** captured
-> by `build_ios.sh` — if you delete `ios/stage/` you redo these. Once the icon /
-> Info.plist are settled, copy them somewhere persistent or commit an
-> `Info.plist` snippet here.
+```bash
+brew install xcodesorg/made/xcodes
+xcodes install --latest        # prompts for an Apple ID + 2FA -> HAND TO USER
+sudo xcodebuild -license accept
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+xcodebuild -runFirstLaunch
+xcodebuild -showsdks | grep iphoneos        # MUST print an iphoneos SDK
+```
 
-## 4. Run on a device / simulator
+Any Apple ID works for the download; it need not be the developer account.
 
-- Pick a Simulator or a connected device and press **Run**.
-- Verify: title screen taps land on the right buttons, gameplay tap-to-throw
-  works, the in-game **HELP** pages show their screenshots, **Settings** shows
-  TILT/VOICE greyed with the "coming soon" note, and saves persist across
-  relaunches (high scores / difficulty).
+## Phase 6 — Get the code + pygame-ios (NO kivy toolchain build)
 
-## 5. TestFlight / App Store (do this EARLY — it's the risk)
+Unlike the kivy-ios plan, there is **no multi-hour `toolchain build`** — pygame-ios
+ships a prebuilt template.
 
-1. In **App Store Connect**, create the app record with bundle id
-   `com.tssfaa.bunnyfeedingfrenzy`.
-2. You'll need a **privacy policy URL** (required for every app) and basic
-   metadata (age rating, screenshots, description — reuse `../ABOUT.md`).
-3. In Xcode: **Product → Archive**, then **Distribute App → App Store Connect →
-   Upload**.
-4. Once processed, add it to the **TestFlight internal** track and confirm it
-   installs and runs. This is the make-or-break step for the spike.
+```bash
+python3.13 -m pip install --upgrade pip
+python3.13 -m pip install pygame-ios
+git clone https://github.com/mkadie/bunnyfeedingfrenzy.git ~/bff
+cd ~/bff && git checkout ios-prep          # (or main, once PR #1 is merged)
+```
+
+> Alternative to `git clone` if you have uncommitted local changes: rsync from
+> Linux — `rsync -avz --exclude '.git' --exclude '.venv' --exclude '__pycache__' \
+> --exclude 'android/.buildozer' ~/claude/coder/games/bunny_feeding_frenzy/ macmini:~/bff/`
+
+## Phase 7 — Generate & configure the Xcode project
+
+```bash
+cd ~/bff/ios
+./build_ios.sh            # stages a clean copy + runs: pygame_ios . main.py 2.5.6
+```
+
+Output: an Xcode project under `~/bff/ios/stage/`. **Don't edit the generated
+project by hand for things `build_ios.sh` controls** — re-running it overwrites.
+The one-time project settings below are set in Xcode (VNC) or via CLI:
+
+| Setting | Value | Why |
+|---|---|---|
+| `PRODUCT_BUNDLE_IDENTIFIER` | `com.kadie.bunnyfeedingfrenzy` | must match App Store Connect exactly |
+| Display name | `Bunny Feeding Frenzy` | |
+| Project/scheme name | `BunnyFeedingFrenzy` | confirm with `xcodebuild -list` |
+| `TARGETED_DEVICE_FAMILY` | `1,2` | Universal (iPad Air 3 + iPhones) |
+| `IPHONEOS_DEPLOYMENT_TARGET` | `15.0` | App Store minimum |
+| Orientation | Landscape L+R only | game is landscape |
+| `ENABLE_BITCODE` | `NO` | not supported / deprecated |
+| `STRIP_*` | `NO` | stripping breaks the embedded Python runtime |
+| Version / Build | `1.0` / `1` | bump Build per upload |
+
+Info.plist (set via `/usr/libexec/PlistBuddy` or Xcode):
+
+```bash
+PL=~/bff/ios/stage/.../Info.plist   # find the app target's Info.plist
+/usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PL"
+```
+
+Verify there is **no** `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`,
+or `NSMotionUsageDescription` (v1.0 requests none).
+
+## Phase 8 — App icon (1024×1024, NO alpha)
+
+Alpha/transparency is an automatic upload rejection.
+
+```bash
+sips -g hasAlpha icon.png            # must report: hasAlpha: no
+# strip alpha if needed:
+sips -s format jpeg icon.png --out icon.jpg && sips -s format png icon.jpg --out icon_noalpha.png
+```
+
+Add it to the asset catalog in Xcode (VNC), or use a generator. (I can produce a
+1024 no-alpha icon from the title art on the Linux side and rsync it over.)
+
+## Phase 9 — Signing, archive, upload (API key)
+
+Ask the user for the **`.p8` path, Key ID, Issuer ID, Team ID**. Place the key:
+
+```bash
+mkdir -p ~/.appstoreconnect/private_keys
+cp /path/AuthKey_XXXX.p8 ~/.appstoreconnect/private_keys/
+```
+
+Archive (confirm the scheme name first with `xcodebuild -list`):
+
+```bash
+cd ~/bff/ios/stage
+xcodebuild -project BunnyFeedingFrenzy.xcodeproj -scheme BunnyFeedingFrenzy \
+  -configuration Release -destination 'generic/platform=iOS' \
+  -archivePath ~/build/BunnyFeedingFrenzy.xcarchive \
+  -allowProvisioningUpdates \
+  -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_XXXX.p8 \
+  -authenticationKeyID <KEYID> -authenticationKeyIssuerID <ISSUERID> \
+  archive
+```
+
+Export **and upload** in one step via an ExportOptions.plist:
+
+```bash
+cat > ~/build/ExportOptions.plist <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>method</key><string>app-store-connect</string>   <!-- older Xcode: app-store -->
+  <key>destination</key><string>upload</string>
+  <key>teamID</key><string>TEAMID</string>
+</dict></plist>
+EOF
+
+xcodebuild -exportArchive -archivePath ~/build/BunnyFeedingFrenzy.xcarchive \
+  -exportPath ~/build/export -exportOptionsPlist ~/build/ExportOptions.plist \
+  -allowProvisioningUpdates \
+  -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_XXXX.p8 \
+  -authenticationKeyID <KEYID> -authenticationKeyIssuerID <ISSUERID>
+```
+
+> The `xcodebuild` upload commands change across Xcode versions — **confirm on the
+> installed version** (`xcodebuild -help`). Fallbacks: `xcrun altool --upload-app
+> -f <ipa> -t ios --apiKey <KEYID> --apiIssuer <ISSUERID>` (deprecated but works),
+> or drag the `.ipa` into the **Transporter** app over VNC.
+
+## Phase 10 — VNC (only for GUI-only steps)
+
+Port is **randomly assigned** (not 5900) — from the Scaleway Overview. Tunnel it:
+
+```bash
+ssh -L 5901:localhost:<VNC_PORT> macmini
+# then connect a VNC viewer to localhost:5901  (~150ms latency; fine for dialogs)
+```
+
+## Phase 11 — TestFlight
+
+App Store Connect → app → **TestFlight**; wait for *Processing*. Fill Test
+Information + confirm **App Privacy** = no data collected (+ privacy policy URL).
+Add internal testers (you + daughters' Apple IDs); install via the TestFlight app.
 
 ---
 
-## Spike checklist (in order — fail fast)
+## Spike checklist (fail fast — the upload is the real risk)
 
-- [ ] `./build_ios.sh` produces an Xcode project without errors
-- [ ] App launches in the **Simulator**; title + tap-to-throw work
-- [ ] App runs on a **real device** (touch, HELP images, saves)
+- [ ] `./build_ios.sh` produces an Xcode project, no errors
+- [ ] App runs on a **real device** (touch, HELP images, saves) — see the
+      Simulator landmine below before spending time there
 - [ ] **Archive** succeeds and validates
-- [ ] **Upload to App Store Connect** succeeds (this is the untested part)
+- [ ] **Upload to App Store Connect** succeeds  ← untested by the wrapper author
 - [ ] Installs from **TestFlight** and runs
 
-If any of the last three fail and can't be worked around, switch to the
-**kivy-ios + Kivy backend** fallback (implement `Backend` on Kivy).
+If the last two fail and can't be worked around, fall back to **kivy-ios + a custom
+pygame recipe** (pygame-ce's deps — sdl2, sdl2_mixer/image/ttf, freetype, libpng,
+libjpeg — all have kivy-ios recipes), or a Kivy backend rewrite.
 
-## Known limitations / notes
+## Known landmines
 
-- pygame-ios is not production-tested; treat build/upload results skeptically.
-- **numpy**: skipped for now (sound falls back to silent). To add sound later,
-  drop an iOS numpy wheel into the template's `app_packages.iphoneos` /
-  `...iphonesimulator` (BeeWare's Anaconda repo publishes iOS wheels).
-- **Tilt / voice**: deferred by product decision, and also need iOS backends
-  (CoreMotion via pyobjus; a mic source). Re-enable by removing them from
-  `config.unsupported_modes()` once those land.
-- Keep the game changes here **platform-guarded** so desktop and Android keep
-  building unchanged.
+- **Simulator on Apple silicon.** The prebuilt slice may mismatch the M1 arm64
+  simulator (`building for iOS simulator, but linking object built for iOS`).
+  **Try once; if it fails, go straight to device + TestFlight** — don't sink hours.
+- **numpy**: skipped (sound is silent). To add sound later, drop an iOS numpy
+  wheel (BeeWare's Anaconda repo) into the template's
+  `app_packages.iphoneos` / `...iphonesimulator`.
+- **pygame-ios maturity**: community tool, App Store builds untested by author —
+  hence spike-first.
+
+## Screenshots (App Store submission, later)
+
+Exact pixels are validated. iPhone 6.9": **1320×2868**; iPad 13": **2064×2752**
+(portrait). Resize a capture on Linux:
+`convert in.png -resize 1320x2868^ -gravity center -extent 1320x2868 out.png`.
+
+## Stop and ask the user
+
+Apple ID / 2FA prompts · payments · any App Store Connect web action · before
+deleting the Mac mini · if a recipe/feature drop is needed · if Scaleway runtime
+nears a week with no working build.
 
 ---
 
-*Companion docs: [`../android/README_BUILD.md`](../android/README_BUILD.md) ·
-[`../android/RELEASE.md`](../android/RELEASE.md) · [`../ABOUT.md`](../ABOUT.md)*
+*Companion: [`../android/README_BUILD.md`](../android/README_BUILD.md) ·
+[`../claude_restart.md`](../claude_restart.md) §9 · [`../ABOUT.md`](../ABOUT.md)*

@@ -385,8 +385,25 @@ under the `python` tag.
 
 Status **2026-08-09**: code prep complete + build kit written, on branch
 **`ios-prep`** (**PR #1**, not yet merged). The actual build runs on a **cloud
-Mac (Scaleway)** — Apple's toolchain is Mac-only. Full walkthrough:
-**`ios/README_BUILD.md`**.
+Mac (Scaleway M1, fr-par), driven over SSH from this Linux box** (VNC only for a
+few GUI dialogs). Full walkthrough: **`ios/README_BUILD.md`** (a prep-handoff's
+SSH/tmux/Scaleway/API-key-signing infrastructure folded onto the pygame-ios path).
+
+### Fixed facts (do not re-derive) + hard rules
+- **iOS Bundle ID `com.kadie.bunnyfeedingfrenzy`** (≠ Android's `com.tssfaa.…` —
+  independent), Xcode project/scheme **`BunnyFeedingFrenzy`**.
+- Apple Developer = **Individual**, active/paid; App Store Connect fully set up
+  (record, agreements, App Privacy = no data collected, age rating, EU trader).
+  An **App Store Connect API key** (`.p8` + Key ID + Issuer ID) exists → CLI
+  signing/upload via `xcodebuild -authenticationKey*`.
+- **Universal** (iPhone + iPad, family `1,2`), **min iOS 15**. Test device: iPad
+  Air 3 + daughters' iPhones via TestFlight.
+- **Hard rules:** never FileVault the Mac; never delete/recreate it; no Scaleway
+  24h auto-delete; long jobs in **tmux**; **user enters all credentials** (Apple
+  ID / 2FA / payments / ASC); v1.0 requests **no camera/mic/motion**.
+
+> Note: an earlier handoff called this "a Kivy game" and pointed at kivy-ios —
+> **wrong, it's pygame** (see below). We took its infrastructure, not its engine.
 
 ### Toolchain decision (important)
 The Android build uses python-for-android, which ships a **pygame recipe**. Its
@@ -423,6 +440,9 @@ permissions** ⇒ simpler App Store privacy review.
   module-scope **`_ios_tick`** runs one frame per call (pygame-ios drives it via
   the native SDL animation callback — a blocking loop hangs iOS); the desktop
   `main()` is guarded off on iOS. `_step()` is the shared per-frame function.
+  Also a **crash-visibility wrapper**: any exception (setup or per-frame) writes
+  `~/Documents/bff_error.log` and paints the traceback on screen (a TestFlight
+  tester can screenshot it) instead of crashing to springboard.
 
 ### Build kit (in `ios/`, run on the Mac)
 - **`ios/build_ios.sh`** — stages a **clean copy** (all `*.py` + the
@@ -430,11 +450,14 @@ permissions** ⇒ simpler App Store privacy review.
   because it uses the WebView help; iOS uses the picture-help), then runs
   `pygame_ios . main.py 2.5.6`. Output Xcode project lands in `ios/stage/`
   (gitignored).
-- **`ios/README_BUILD.md`** — prerequisites (Xcode, `pip install pygame-ios` under
-  **Python 3.13**), Xcode settings (bundle id `com.tssfaa.bunnyfeedingfrenzy`,
-  version 1.0 / build 1, landscape-only, signing team, icon), and the **spike
-  checklist** (Simulator → device → Archive → **App Store Connect upload** →
-  TestFlight).
+- **`ios/README_BUILD.md`** — the full SSH-first walkthrough (Phases: SSH key →
+  Scaleway → Xcode → pygame-ios → generate/configure → icon → API-key archive &
+  upload → TestFlight). Key Xcode settings: bundle id
+  **`com.kadie.bunnyfeedingfrenzy`**, project **BunnyFeedingFrenzy**, **Universal
+  (1,2)**, **iOS 15**, landscape-only, `ENABLE_BITCODE=NO`, `STRIP_*=NO`,
+  `ITSAppUsesNonExemptEncryption=false`, **no** cam/mic/motion keys, 1024² icon
+  **with no alpha**. Ends with a spike checklist (Simulator → device → Archive →
+  **App Store Connect upload** ← the untested risk → TestFlight).
 
 ### Version note
 iOS pins **pygame-ce 2.5.6** (newest the pygame-ios template supports today);
@@ -443,15 +466,20 @@ downgrade. Bump the version in `build_ios.sh` when the
 [template list](https://github.com/seekerluke/pygame-ios-templates/blob/main/patches/pygame-ce.json)
 adds a newer one.
 
-### Next steps
-1. Provision the Scaleway Mac; `pip install pygame-ios` (Python 3.13).
-2. `cd ios && ./build_ios.sh`; open the Xcode project; set signing/bundle
-   id/orientation/icon (§ "In Xcode" of the readme).
-3. Run on Simulator + device; **then Archive → upload to App Store Connect
-   early** (make-or-break). Need an App Store Connect app record + privacy policy
-   URL.
-4. If upload works → TestFlight. If blocked → Kivy-backend fallback.
-5. Merge PR #1 once the approach is validated.
+### Next steps (SSH-driven — details in `ios/README_BUILD.md`)
+1. **Linux:** ensure `~/.ssh/id_ed25519` exists; user uploads the pubkey to
+   Scaleway **before** creating the Mac (injected at install).
+2. **User (browser):** create the Scaleway M1 (fr-par, stable macOS, auto-delete
+   OFF); report IP/username/VNC port; add `Host macmini` to `~/.ssh/config` with
+   `ServerAlive*`.
+3. **Mac (SSH + tmux):** Homebrew + python@3.13 + tmux; `xcodes install --latest`
+   (user does the Apple-ID/2FA prompt); `pip install pygame-ios`; clone repo,
+   `git checkout ios-prep`.
+4. `cd ios && ./build_ios.sh`; set the Xcode project settings (bundle id
+   `com.kadie.…`, Universal, iOS 15, orientation, no-alpha icon, encryption flag).
+5. Run on device; **then Archive → export/upload with the API key EARLY**
+   (make-or-break). If blocked → kivy-ios + custom pygame recipe, or Kivy backend.
+6. TestFlight; then merge PR #1 once validated.
 
 ---
 
