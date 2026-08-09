@@ -375,14 +375,22 @@ class Game:
         self.be.rebuild_fire_scheme()
 
     def _config_buttons(self):
-        """(rect, action) for every Settings-screen button, for _nearest()."""
+        """(rect, action) for every Settings-screen button, for _nearest().
+
+        Modes the platform can't run yet (see cfg.unsupported_modes(), e.g.
+        tilt/voice on the touch-only iOS build) stay in the layout as inert
+        no-ops so a tap lands on them silently instead of skipping to a
+        neighbour."""
+        bad = cfg.unsupported_modes()
+        noop = lambda: None
         b = [(self._diff_cell(i), lambda i=i: cfg.set_difficulty(i + 1))
              for i in range(5)]
-        b += [(self._fire_btn(i), lambda m=mode: self._set_fire(m))
+        b += [(self._fire_btn(i),
+               noop if mode in bad else (lambda m=mode: self._set_fire(m)))
               for i, (_, mode) in enumerate(FIRE_OPTIONS)]
         b += [(BTN_MOUSE, lambda: self._set_aim("mouse")),
               (BTN_TOUCH, lambda: self._set_aim("touch")),
-              (BTN_TILT, lambda: self._set_aim("tilt")),
+              (BTN_TILT, noop if "tilt" in bad else lambda: self._set_aim("tilt")),
               (BTN_ADV_ON, lambda: cfg.set_advanced_bunnies(True)),
               (BTN_ADV_OFF, lambda: cfg.set_advanced_bunnies(False)),
               (BTN_RES1, lambda: cfg.set_resolution(1)),
@@ -806,10 +814,13 @@ class Game:
             for k in range(3):
                 self.be.fill_rect(rx + 4, ry + 3 + k * 3, rw - 8, 2, ink)
 
-    def _rect_button(self, rect, label, color):
+    def _rect_button(self, rect, label, color, enabled=True):
         rx, ry, rw, rh = rect
-        self.be.fill_rect(rx, ry, rw, rh, color)
-        self.be.text(label, rx + rw // 2, ry + (rh - 9) // 2, (255, 255, 255),
+        # Disabled buttons read as inert: a dark slab with dim, greyed text.
+        fill = color if enabled else (34, 38, 48)
+        label_col = (255, 255, 255) if enabled else (120, 126, 140)
+        self.be.fill_rect(rx, ry, rw, rh, fill)
+        self.be.text(label, rx + rw // 2, ry + (rh - 9) // 2, label_col,
                      center=True, size=10, bold=True)
 
     def _draw_ready(self):
@@ -868,21 +879,27 @@ class Game:
                      % (cfg.DIFFICULTY, cfg.difficulty_name().upper()),
                      cx, 57, (255, 226, 96), center=True, size=8, bold=True)
 
-        self.be.text("CONTROL  (aim)", cx, 69, MAGENTA, center=True, size=8, bold=True)
+        bad = cfg.unsupported_modes()
+        ctrl_label = ("CONTROL  (aim) - Tilt coming soon"
+                      if "tilt" in bad else "CONTROL  (aim)")
+        self.be.text(ctrl_label, cx, 69, MAGENTA, center=True, size=8, bold=True)
         self._rect_button(BTN_MOUSE, "MOUSE", MAGENTA if cfg.MODE == "mouse" else off)
         self._rect_button(BTN_TOUCH, "TOUCH", MAGENTA if cfg.MODE == "touch" else off)
-        self._rect_button(BTN_TILT, "TILT", MAGENTA if cfg.MODE == "tilt" else off)
+        self._rect_button(BTN_TILT, "TILT", MAGENTA if cfg.MODE == "tilt" else off,
+                          enabled="tilt" not in bad)
 
         self.be.text("ADVANCED BUNNIES  (blue/purple + cloud power-ups)", cx, 99,
                      MAGENTA, center=True, size=8, bold=True)
         self._rect_button(BTN_ADV_ON, "ON", MAGENTA if cfg.ADVANCED_BUNNIES else off)
         self._rect_button(BTN_ADV_OFF, "OFF", off if cfg.ADVANCED_BUNNIES else MAGENTA)
 
-        self.be.text("FIRE  (how the carrot is thrown)", cx, 129,
-                     MAGENTA, center=True, size=8, bold=True)
+        fire_label = ("FIRE  (how the carrot is thrown) - Voice coming soon"
+                      if "voice" in bad else "FIRE  (how the carrot is thrown)")
+        self.be.text(fire_label, cx, 129, MAGENTA, center=True, size=8, bold=True)
         for i, (label, mode) in enumerate(FIRE_OPTIONS):
             self._rect_button(self._fire_btn(i), label,
-                              MAGENTA if cfg.FIRE_MODE == mode else off)
+                              MAGENTA if cfg.FIRE_MODE == mode else off,
+                              enabled=mode not in bad)
 
         self.be.text("RESOLUTION  (restart to apply)", cx, 159,
                      MAGENTA, center=True, size=8, bold=True)

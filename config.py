@@ -256,11 +256,52 @@ def apply_difficulty():
 
 import json as _json   # noqa: E402
 import os as _os       # noqa: E402
+import sys as _sys     # noqa: E402
 
-# Writable data dir: honour BFF_DATA_DIR (set by the Android launcher to the
+
+# --------------------------------------------------------------------------
+# Runtime platform
+# --------------------------------------------------------------------------
+def platform_name():
+    """'android', 'ios', or 'desktop' -- the runtime target.
+
+    Android is flagged by python-for-android's ANDROID_ARGUMENT env var;
+    iOS (kivy-ios) reports sys.platform == 'ios'.  Everything else is desktop.
+    """
+    if "ANDROID_ARGUMENT" in _os.environ:
+        return "android"
+    if _sys.platform == "ios":
+        return "ios"
+    return "desktop"
+
+
+def unsupported_modes():
+    """Aim/fire modes a platform can't ship yet (missing hardware access or a
+    native recipe we haven't built).  The first iOS release is TOUCH-ONLY:
+    no accelerometer (tilt aim) or mic (voice fire) support is bundled, so
+    those are disabled in the UI and coerced away on load.  Later iOS updates
+    can drop entries here as the recipes land -- the rest of the code just
+    asks this set, so nothing else changes."""
+    if platform_name() == "ios":
+        return {"tilt", "voice"}
+    return set()
+
+
+# Writable data dir: honour BFF_DATA_DIR (set by the Android/iOS launcher to the
 # app's private storage); otherwise sit next to the source on desktop.
 _DATA_DIR = _os.environ.get("BFF_DATA_DIR") or _os.path.dirname(__file__)
 _SETTINGS_FILE = _os.path.join(_DATA_DIR, "settings.json")
+
+
+def _coerce_supported():
+    """Force MODE/FIRE_MODE onto touch/click when the current platform can't
+    run the saved choice (e.g. a settings.json carried tilt/voice onto iOS)."""
+    global MODE, FIRE_MODE
+    bad = unsupported_modes()
+    if MODE in bad:
+        MODE = "touch"
+    if FIRE_MODE in bad:
+        FIRE_MODE = "click"
 
 
 def _load_settings():
@@ -275,6 +316,7 @@ def _load_settings():
         RES_SCALE = max(1, min(2, int(s.get("res_scale", RES_SCALE))))
     except Exception:
         pass
+    _coerce_supported()
 
 
 def save_settings():
@@ -303,6 +345,8 @@ def set_difficulty(d):
 
 def set_mode(m):
     global MODE
+    if m in unsupported_modes():
+        return                         # not available on this platform yet
     MODE = m
     save_settings()
 
@@ -315,6 +359,8 @@ def set_advanced_bunnies(on):
 
 def set_fire_mode(m):
     global FIRE_MODE
+    if m in unsupported_modes():
+        return                         # not available on this platform yet
     FIRE_MODE = m
     save_settings()
 
