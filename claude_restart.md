@@ -11,13 +11,15 @@ built accessibility-first.  Targets:
 - **Desktop** (Linux/Windows/Mac) — working
 - **Android** (Play Store) — building, installing, and **running on device** (title,
   play, tilt, voice, on-screen keyboard, in-app help)
+- **iOS** (App Store) — **prep done** (touch-only first release via the pygame-ios
+  wrapper); build/upload happens on a cloud Mac. See §9.
 - **RP2350 T-Rex Talker Stim device** — future port
 
 Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 
 ---
 
-## 2. Current state (2026-07-25)
+## 2. Current state (2026-08-09)
 
 | Area | Status |
 |------|--------|
@@ -27,7 +29,8 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 | Touch accessibility | ✅ Menu taps reliable (nearest-button); illustrated in-app HELP with on-screen CLOSE |
 | **Signed AAB** | ✅ **v7 built & verified 2026-07-25**: `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab` (~47 MB), `jar verified`, signed CN=Michael Kadie / TSSFAA.COM, **versionCode 7** / **targetSdk 36** / minSdk 24 / versionName 1.0. |
 | Play Store | ⏳ App + internal-testing track exist (had crashing v4; v6 was installed for testing). **Next: upload the v7 AAB.** |
-| Git | ✅ All work committed & pushed to `origin/main` |
+| **iOS build** | 🟡 **Code prep done** (touch-only; all platform-guarded, desktop/Android unchanged) + build kit in `ios/`. On branch **`ios-prep`** → **PR #1**. Actual build/upload pending a **cloud Mac (Scaleway)**. See §9. |
+| Git | ✅ Android work on `origin/main`; **iOS prep on `origin/ios-prep` (PR #1, not yet merged)** |
 
 **Primary task**: Upload the built **v7** AAB (path above) to the Play
 internal-testing track (Play Console → Testing → Internal testing → new release).
@@ -342,13 +345,13 @@ under the `python` tag.
 
 | File | Role |
 |------|------|
-| `main.py` | Entry point / game loop |
-| `backend.py` | Display, input, audio, timing (pygame); `set_pointer()`, `set_text_input()` (soft keyboard), touch tap-to-throw, SFX mic-suppress, `open_url()`/`open_help_file()` (Android in-app help WebView); ignores mouse events on Android |
+| `main.py` | Entry point / game loop; `_step()` (one frame) shared by the desktop loop and the iOS `_ios_tick` callback; sets `BFF_DATA_DIR` per platform |
+| `backend.py` | Display, input, audio, timing (pygame); `set_pointer()`, `set_text_input()` (soft keyboard), touch tap-to-throw, SFX mic-suppress, `open_url()`/`open_help_file()` (Android in-app help WebView); ignores mouse events on touch platforms (Android **+ iOS**, `self._touch`); sound falls back to silent if numpy is absent |
 | `game.py` (input) | `_nearest()` / `_tap()` menu hit-testing; `_open_help()`; HELP buttons (title + pause) |
 | `input_schemes.py` | Fire modes: tap, button, dwell, voice (sounddevice/audiostream), autofire |
 | `aim_schemes.py` | Aiming behind the Backend seam: mouse/touch, tilt (accel; landscape axes, smoothing, invert) |
 | `config_basic.py` | Caregiver-facing knobs (mode, fire, difficulty, a11y) |
-| `config.py` | Advanced tuning + difficulty presets + settings persistence |
+| `config.py` | Advanced tuning + difficulty presets + settings persistence; `platform_name()` + `unsupported_modes()` (touch-only enforcement on iOS) |
 | `pixelart.py` | All sprites drawn procedurally (no image files) |
 | `entities.py` | Bunny state machine, Carrot, Bush |
 | `game.py` | Rules, screens, power-ups, scoring, credits |
@@ -375,6 +378,80 @@ under the `python` tag.
 - Local recipe at `android/local_recipes/pygame/` builds **pygame-ce 2.4.1** (fixes
   the `pg_has_avx2` launch crash) with `MAC_ARCH=arm64` (suppresses `-mavx2`) and
   `SETUPTOOLS_USE_DISTUTILS=stdlib`
+
+---
+
+## 9. iOS build (touch-only first release — pygame-ios)
+
+Status **2026-08-09**: code prep complete + build kit written, on branch
+**`ios-prep`** (**PR #1**, not yet merged). The actual build runs on a **cloud
+Mac (Scaleway)** — Apple's toolchain is Mac-only. Full walkthrough:
+**`ios/README_BUILD.md`**.
+
+### Toolchain decision (important)
+The Android build uses python-for-android, which ships a **pygame recipe**. Its
+iOS counterpart **kivy-ios has NO pygame recipe** (it's for Kivy/SDL2, not
+pygame) — so the buildozer flow does **not** carry over. We package the pygame
+game with the **[pygame-ios](https://github.com/seekerluke/pygame-ios)** wrapper
+(SDL2 / Python-3.13 iOS XCFramework, the BeeWare Apple-Python tech).
+
+> ⚠️ **Spike-first.** pygame-ios is community software; the author says it's "not
+> production ready" and **App Store builds are untested**. Plan: run it on the
+> Mac, then **validate a TestFlight/App Store upload EARLY** (the risk step). If
+> that's blocked, fall back to a **Kivy backend on kivy-ios** — the game's
+> `Backend` abstraction is already the seam for that.
+
+### First release is TOUCH-ONLY (product decision)
+Tilt and voice are deferred (they also need iOS backends: CoreMotion via pyobjus;
+a mic source). They're disabled in-app and can be re-enabled later by dropping
+entries from `config.unsupported_modes()`. **Bonus:** touch-only ⇒ **no mic/motion
+permissions** ⇒ simpler App Store privacy review.
+
+### What the prep changed (all platform-guarded; desktop & Android unchanged)
+- **`config.py`** — `platform_name()` (`android`/`ios`/`desktop`) +
+  `unsupported_modes()` (returns `{tilt, voice}` on iOS). Saved settings coerce
+  to `touch`/`click` on load; `set_mode`/`set_fire_mode` refuse unsupported modes.
+- **`backend.py`** — the Android synthesized-mouse-event filter now also covers
+  iOS via **`self._touch`** (`= _android or sys.platform == "ios"`), so the
+  stray-(0,0)/tap-misroute bug can't recur. **Sound degrades to silence** if
+  numpy is absent (was an unconditional `import numpy` → crash) so the first iOS
+  build can skip the numpy iOS wheel.
+- **`game.py`** — Settings screen greys **TILT/VOICE** (inert, "coming soon"
+  header note); taps on them are absorbed (`_config_buttons` uses no-ops),
+  `_rect_button` gained an `enabled=` param.
+- **`main.py`** — `BFF_DATA_DIR` → `~/Documents` on iOS (writable saves); a
+  module-scope **`_ios_tick`** runs one frame per call (pygame-ios drives it via
+  the native SDL animation callback — a blocking loop hangs iOS); the desktop
+  `main()` is guarded off on iOS. `_step()` is the shared per-frame function.
+
+### Build kit (in `ios/`, run on the Mac)
+- **`ios/build_ios.sh`** — stages a **clean copy** (all `*.py` + the
+  `screenshots/*.png` the in-game HELP screen needs — Android excludes those
+  because it uses the WebView help; iOS uses the picture-help), then runs
+  `pygame_ios . main.py 2.5.6`. Output Xcode project lands in `ios/stage/`
+  (gitignored).
+- **`ios/README_BUILD.md`** — prerequisites (Xcode, `pip install pygame-ios` under
+  **Python 3.13**), Xcode settings (bundle id `com.tssfaa.bunnyfeedingfrenzy`,
+  version 1.0 / build 1, landscape-only, signing team, icon), and the **spike
+  checklist** (Simulator → device → Archive → **App Store Connect upload** →
+  TestFlight).
+
+### Version note
+iOS pins **pygame-ce 2.5.6** (newest the pygame-ios template supports today);
+desktop runs 2.5.7 and Android builds 2.4.1 — each platform is independent, no
+downgrade. Bump the version in `build_ios.sh` when the
+[template list](https://github.com/seekerluke/pygame-ios-templates/blob/main/patches/pygame-ce.json)
+adds a newer one.
+
+### Next steps
+1. Provision the Scaleway Mac; `pip install pygame-ios` (Python 3.13).
+2. `cd ios && ./build_ios.sh`; open the Xcode project; set signing/bundle
+   id/orientation/icon (§ "In Xcode" of the readme).
+3. Run on Simulator + device; **then Archive → upload to App Store Connect
+   early** (make-or-break). Need an App Store Connect app record + privacy policy
+   URL.
+4. If upload works → TestFlight. If blocked → Kivy-backend fallback.
+5. Merge PR #1 once the approach is validated.
 
 ---
 
