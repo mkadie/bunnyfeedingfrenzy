@@ -9,6 +9,7 @@ Coordinates passed in are always in the 320x200 logical space.
 """
 
 import os
+import sys
 from abc import ABC, abstractmethod
 
 import config
@@ -191,6 +192,10 @@ class PygameBackend(Backend):
         pygame.mouse.set_visible(False)   # we draw our own crosshair
         pygame.event.set_grab(True)       # confine cursor; edge-clicks stay in-game
         self._android = "ANDROID_ARGUMENT" in os.environ
+        # Any touchscreen target (Android or iOS): SDL synthesizes unreliable
+        # mouse events from touches (e.g. a stray (0,0) down that misroutes
+        # taps), so we drive input from FINGER events and ignore the mouse.
+        self._touch = self._android or sys.platform == "ios"
         self._mouse = (config.SCREEN_W // 2, config.SCREEN_H - 8)
         # Soft-keyboard (text-input) state. Off until name entry asks for it, so
         # the Android keyboard never pops up during play.
@@ -202,7 +207,16 @@ class PygameBackend(Backend):
         self._fonts = {}                  # (size, bold) -> Font
         self._surf_cache = {}             # (id(sprite), flip) -> Surface
         self._img_cache = {}              # (path, w, h) -> scaled Surface (or None)
-        self._sounds = _build_sounds(pygame) if self._audio else {}
+        # Sound synthesis needs numpy.  If it's absent (e.g. a touch-only iOS
+        # build that skips the numpy recipe) fall back to silence rather than
+        # crash -- the game plays fine without audio.
+        self._sounds = {}
+        if self._audio:
+            try:
+                self._sounds = _build_sounds(pygame)
+            except Exception as e:
+                print("[audio] sound synthesis unavailable (%s); running silent" % e)
+                self._audio = False
         self._music_ch = None
         self._dt = 0.0
         self._fire = input_schemes.make_fire_scheme(
@@ -294,12 +308,12 @@ class PygameBackend(Backend):
                 for c in ev.text:
                     if c.isprintable():
                         events.append(("char", c.upper()))
-            elif ev.type == self.pygame.MOUSEMOTION and not self._android:
+            elif ev.type == self.pygame.MOUSEMOTION and not self._touch:
                 self._mouse = self._to_logical(ev.pos)
                 events.append(("move",) + self._mouse)
             elif (ev.type == self.pygame.MOUSEBUTTONDOWN and ev.button == 1
-                  and not self._android):
-                # On Android we use FINGER events for touch; synthesized mouse
+                  and not self._touch):
+                # On touch targets we use FINGER events; synthesized mouse
                 # events there are unreliable (e.g. a stray (0,0) down), so skip.
                 self._mouse = self._to_logical(ev.pos)
                 down_ev = ("down",) + self._mouse
