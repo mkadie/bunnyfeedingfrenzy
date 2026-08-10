@@ -29,7 +29,7 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 | Touch accessibility | ✅ Menu taps reliable (nearest-button); illustrated in-app HELP with on-screen CLOSE |
 | **Signed AAB** | ✅ **v7 built & verified 2026-07-25**: `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab` (~47 MB), `jar verified`, signed CN=Michael Kadie / TSSFAA.COM, **versionCode 7** / **targetSdk 36** / minSdk 24 / versionName 1.0. |
 | Play Store | ⏳ App + internal-testing track exist (had crashing v4; v6 was installed for testing). **Next: upload the v7 AAB.** |
-| **iOS build** | 🟡 **Code prep done** (touch-only; all platform-guarded, desktop/Android unchanged) + build kit in `ios/`. On branch **`ios-prep`** → **PR #1**. Actual build/upload pending a **cloud Mac (Scaleway)**. See §9. |
+| **iOS build** | 🚀 **v1.0 (1) UPLOADED to TestFlight** (2026-08-10, AWS EC2 Mac). pygame game builds+runs+signs on iOS 26; app ASC id 6799762826. Branch **`ios-prep`** / PR #1. Remaining = App Store Connect test setup + on-device play-test. See §9 morning summary. |
 | Git | ✅ Android work on `origin/main`; **iOS prep on `origin/ios-prep` (PR #1, not yet merged)** |
 
 **Primary task**: Upload the built **v7** AAB (path above) to the Play
@@ -383,11 +383,17 @@ under the `python` tag.
 
 ## 9. iOS build (touch-only first release — pygame-ios)
 
-### ☀️ MORNING SUMMARY — overnight run 2026-08-10 (BIG WIN)
+### ☀️ MORNING SUMMARY — overnight run 2026-08-10 (🚀 SHIPPED TO TESTFLIGHT)
 
-**The pygame game BUILDS AND RUNS on iOS.** Title screen renders correctly on the
-iOS 26.5 simulator (bunny, CLICK TO START, SETTINGS/CREDITS/HELP, "Giving everyone
-a voice"), 600+ frames, zero errors. pygame-ios is validated under Xcode 26.
+**Bunny Feeding Frenzy is BUILT, SIGNED, and UPLOADED to App Store Connect /
+TestFlight** — fully autonomous. `xcodebuild` reported "Upload succeeded / EXPORT
+SUCCEEDED"; app **"Bunny Feeding Frenzy" (ASC id 6799762826)**, build **1.0 (1)**.
+When you read this it should be finished *Processing* in App Store Connect →
+TestFlight (ingest takes a few min–1 hr).
+
+Along the way: the pygame game builds and **runs** on the iOS 26.5 simulator
+(title screen renders — bunny, CLICK TO START, menus, "Giving everyone a voice",
+600+ frames, no errors). pygame-ios validated under Xcode 26.
 
 **What got done (all on the AWS Mac, driven over `ssh awsmac`):**
 - Xcode **26.6** activated; iOS **26.5** SDK + the 8.5 GB platform runtime installed.
@@ -406,13 +412,31 @@ a voice"), 600+ frames, zero errors. pygame-ios is validated under Xcode 26.
   shells out to fontconfig via `subprocess`, which iOS forbids → every text render
   threw → black screen. Now falls back to `pygame.font.Font(None,size)` (bundled).
 
-**THE ONLY BLOCKER → needs the user:** code signing. No `.p8` on the Mac, no
-Key/Issuer/Team IDs. So archive-signing + TestFlight upload could not run.
-**Morning steps (≈10 min):**
-1. `ssh awsmac 'mkdir -p ~/.appstoreconnect/private_keys'`; copy `AuthKey_XXXX.p8` there.
-2. Give me **Key ID / Issuer ID / Team ID**.
-3. I run: `xcodebuild … archive -allowProvisioningUpdates -authenticationKey*`
-   then `-exportArchive` (method app-store-connect, destination upload) → TestFlight.
+**Signing (the hard part — now solved & scripted):** used the ASC API key
+(`.p8` KJ3CY7HWBX / issuer b5ca160b… / team **G2LH9HFSJ4**). Automatic signing
+failed headlessly (no devices for a dev profile, no default keychain), so we do
+**manual distribution signing**: create a build keychain + an iOS Distribution
+cert + an **App Store** provisioning profile via the API, import the full cert
+chain (leaf → WWDR CA G3 → Apple Root CA) so codesign can build the chain, open
+the key ACL (`set-key-partition-list apple-tool:,apple:`), archive manual, export
++ upload. Also had to **strip build junk** from `app_packages` (the template
+bundles `.a`/`.o`/meson `.p` dirs → App Store "Invalid bundle structure"). All of
+this is captured in **`ios/sign_and_upload.sh`** + **`ios/mk_signing.py`**.
+
+**REMAINING (user, in App Store Connect — a few min):**
+1. TestFlight → wait for build **1.0 (1)** to finish Processing.
+2. Fill **Test Information** (what to test) + confirm the **App Privacy** answers.
+   Export compliance is pre-answered (`ITSAppUsesNonExemptEncryption=false`).
+3. Add testers: your Apple ID / daughters' Apple IDs to **Internal Testing**
+   (instant once processed). External testers need a quick beta review.
+4. **Gameplay/touch not yet exercised** (simctl can't tap) — first real
+   play-test happens here on device. Watch for `~/Documents/bff_error.log`
+   (our crash wrapper) if anything misbehaves.
+
+**For the NEXT build (v-next):** bump `CFBundleVersion` (Build number — ASC
+rejects duplicates), then on the Mac: `cd ~/bff/ios && ./build_ios.sh &&
+./configure_xcode.sh`, then `BFF_ASC_KEY_ID=… BFF_ASC_ISSUER_ID=… BFF_ASC_TEAM_ID=…
+./sign_and_upload.sh`.
 
 **Reproducible build:** on the Mac, `cd ~/bff/ios && ./build_ios.sh &&
 ./configure_xcode.sh` regenerates + configures the project from the committed repo
