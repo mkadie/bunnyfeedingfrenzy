@@ -17,3 +17,6 @@ ios/stage/
 # Secrets — SSH/EC2 private keys, App Store Connect .p8 API keys (NEVER commit)
 *.pem
 *.p8
+
+# Local dangerous-mode launcher (may hold ASC IDs)
+ios-danger.sh
