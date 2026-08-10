@@ -34,7 +34,11 @@ rm -f "$PROJ.bak" "$PROJ.bak2"
 $PB -c "Set :CFBundleDisplayName Bunny Feeding Frenzy" "$PL"
 $PB -c "Set :CFBundleName Bunny Feeding Frenzy"        "$PL" 2>/dev/null || true
 $PB -c "Set :CFBundleShortVersionString 1.0"          "$PL"
-$PB -c "Set :CFBundleVersion 1"                       "$PL"
+$PB -c "Set :CFBundleVersion ${BFF_BUILD_NUMBER:-1}"  "$PL"
+# SDL2 references CoreBluetooth (game controllers); we're touch-only but Apple
+# still requires a purpose string (ITMS-90683) or Beta App Review flags it.
+$PB -c "Add :NSBluetoothAlwaysUsageDescription string Bunny Feeding Frenzy does not use Bluetooth." "$PL" 2>/dev/null \
+  || $PB -c "Set :NSBluetoothAlwaysUsageDescription Bunny Feeding Frenzy does not use Bluetooth." "$PL"
 for K in UISupportedInterfaceOrientations "UISupportedInterfaceOrientations~ipad"; do
   $PB -c "Delete :$K" "$PL" 2>/dev/null || true
   $PB -c "Add :$K array" "$PL"
