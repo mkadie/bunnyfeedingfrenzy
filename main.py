@@ -21,13 +21,19 @@ if "ANDROID_ARGUMENT" in os.environ:
         "BFF_DATA_DIR",
         os.environ.get("ANDROID_PRIVATE") or os.path.expanduser("~"))
 elif sys.platform == "ios":
-    # kivy-ios: the sandbox home is writable; Documents is the standard spot.
+    # iOS sandbox home is writable; Documents is the standard spot for saves.
     _ios_data = os.path.expanduser("~/Documents")
     try:
         os.makedirs(_ios_data, exist_ok=True)
     except OSError:
         _ios_data = os.path.expanduser("~")
     os.environ.setdefault("BFF_DATA_DIR", _ios_data)
+
+# Make sibling modules importable no matter how we're launched.  pygame-ios runs
+# this file as app/<pkg>/__main__.py, so the package's own directory is NOT on
+# sys.path and absolute imports (`from backend import ...`) would fail.  Harmless
+# on desktop/Android where the dir is already first on the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from backend import PygameBackend
 from game import Game
