@@ -42,4 +42,16 @@ for K in UISupportedInterfaceOrientations "UISupportedInterfaceOrientations~ipad
   $PB -c "Add :$K: string UIInterfaceOrientationLandscapeRight" "$PL"
 done
 
-echo "Configured: com.kadie.bunnyfeedingfrenzy | iOS 15 | Universal | v1.0 | landscape-only | icon"
+# --- Strip build intermediates the pygame-ios template wrongly bundles into
+#     app_packages: .a static libs + meson ".p" dirs full of .o object files.
+#     The App Store rejects standalone libraries ("Invalid bundle structure").
+#     The runtime only needs the .so extension modules + .py, which stay. ---
+for AP in app_packages.iphoneos app_packages.iphonesimulator; do
+  APD="$STAGE/pygame-ios/$AP"
+  [ -d "$APD" ] || continue
+  find "$APD" -name "*.a" -delete 2>/dev/null || true
+  find "$APD" -type d -name "*.p" -exec rm -rf {} + 2>/dev/null || true
+  find "$APD" -name "*.o" -delete 2>/dev/null || true
+done
+
+echo "Configured: com.kadie.bunnyfeedingfrenzy | iOS 15 | Universal | v1.0 | landscape-only | icon | app_packages de-junked"
