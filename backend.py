@@ -205,6 +205,7 @@ class PygameBackend(Backend):
         except Exception:
             pass
         self._fonts = {}                  # (size, bold) -> Font
+        self._no_sysfont = False          # set once SysFont fails (iOS sandbox)
         self._surf_cache = {}             # (id(sprite), flip) -> Surface
         self._img_cache = {}              # (path, w, h) -> scaled Surface (or None)
         # Sound synthesis needs numpy.  If it's absent (e.g. a touch-only iOS
@@ -481,7 +482,17 @@ class PygameBackend(Backend):
         key = (size, bold)
         f = self._fonts.get(key)
         if f is None:
-            f = self.pygame.font.SysFont("consolas", size, bold=bold)
+            if not self._no_sysfont:
+                try:
+                    f = self.pygame.font.SysFont("consolas", size, bold=bold)
+                except Exception:
+                    # iOS (and other sandboxes): SysFont shells out to fontconfig
+                    # via subprocess to enumerate fonts, which isn't allowed/present.
+                    # Fall back to pygame's bundled default font for good.
+                    self._no_sysfont = True
+            if f is None:
+                f = self.pygame.font.Font(None, int(size))
+                f.set_bold(bool(bold))
             self._fonts[key] = f
         return f
 

@@ -95,7 +95,7 @@ if sys.platform == "ios":
                 pygame.init()
             screen = pygame.display.get_surface() or pygame.display.set_mode((0, 0))
             screen.fill((20, 20, 32))
-            font = pygame.font.SysFont(None, 20)
+            font = pygame.font.Font(None, 20)   # bundled font; SysFont needs fontconfig
             y = 12
             for line in tb.splitlines()[-26:]:
                 screen.blit(font.render(line[:84], True, (255, 120, 120)), (8, y))
