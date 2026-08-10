@@ -409,6 +409,45 @@ phases, matches the LIVE STATE below).
 - **Requires Xcode 26 + iOS 26 SDK** for App Store uploads (Apple, since
   2026-04-28); AMI is macOS 15.7.7 which supports it.
 
+### ⏭ OVERNIGHT AUTONOMOUS PLAN (set 2026-08-10; user asleep; dangerous mode)
+
+Goal: drive the **pygame-ios** build as far toward a **TestFlight upload** as
+possible without the user. Commit progress to `ios-prep` as you go.
+
+**Depends on the user having, before sleeping:**
+- **Xcode 26 installing** in tmux session `xcode` on `awsmac` (they enter Apple
+  ID + 2FA once; then it runs unattended for hours).
+- **`.p8` API key** copied to `~/.appstoreconnect/private_keys/AuthKey_*.p8` on
+  the Mac, and **Key ID / Issuer ID / Team ID** provided (identifiers, not secret
+  — user pastes them on resume; fill here: KEY_ID=`____` ISSUER=`____` TEAM=`____`).
+- Instance **left RUNNING** (don't stop it — stopping changes the public DNS and
+  doesn't save money since billing is per-host).
+
+**Autonomous task order:**
+1. Poll until Xcode is ready: `ssh awsmac 'ls -d /Applications/Xcode*.app 2>/dev/null && xcodebuild -version'`.
+   When present: `sudo xcodebuild -license accept`;
+   `sudo xcode-select -s /Applications/Xcode*.app/Contents/Developer`;
+   `xcodebuild -runFirstLaunch`; verify **26.x** + `xcodebuild -showsdks | grep iphoneos` (**iOS 26 SDK**).
+2. Generate a **1024² no-alpha icon** from `pixelart.TITLE_BUNNY` (happy bunny +
+   carrot) on the Linux box; verify `sips -g hasAlpha`=no; rsync to the Mac.
+3. On the Mac: `git clone https://github.com/mkadie/bunnyfeedingfrenzy.git ~/bff && cd ~/bff && git checkout ios-prep`;
+   `python3.13 -m pip install pygame-ios`; `cd ios && ./build_ios.sh`.
+4. Configure the generated project (bundle id `com.kadie.bunnyfeedingfrenzy`,
+   scheme `BunnyFeedingFrenzy`, family `1,2`, iOS 15, landscape, `ENABLE_BITCODE=NO`,
+   `STRIP_*=NO`, `ITSAppUsesNonExemptEncryption=false`, add icon) via PlistBuddy /
+   pbxproj / `xcodebuild` build settings.
+5. `xcodebuild build` for a device destination — **ITERATE on errors** (pygame-ios
+   under Xcode 26 is unverified; this is the main debugging task). Log findings in §9.
+6. Archive + export/upload with the API key (Phase 9) → TestFlight.
+7. Leave a **morning summary** at the top of §9: what built, what uploaded, blockers.
+
+**GUARDRAILS (dangerous mode):**
+- **NEVER terminate the instance or release the host** — leave it running.
+- Cannot do Apple ID / 2FA / AWS console / App Store Connect **web** actions — if
+  blocked on one, document it here and move to other tasks.
+- Keep long jobs in **tmux**/background; commit often; **`.p8` is secret** (gitignored).
+- TestFlight upload of the user's OWN app to their OWN account is the authorized goal.
+
 ### Fixed facts (do not re-derive) + hard rules
 - **iOS Bundle ID `com.kadie.bunnyfeedingfrenzy`** (≠ Android's `com.tssfaa.…` —
   independent), Xcode project/scheme **`BunnyFeedingFrenzy`**.
