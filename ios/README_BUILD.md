@@ -72,9 +72,15 @@ injected at install time; if missing, the only fix is a full reinstall.
 ## Phase 2 — Scaleway (user, in browser)
 
 1. `console.scaleway.com` → Organization → **SSH Keys** → add the Phase 1 key; confirm it lists.
-2. Bare Metal → **Apple silicon → Create Mac mini**: model **M1**, zone **fr-par**,
-   macOS **current stable (not beta)**, **auto-delete after 24h = OFF**.
+2. Bare Metal → **Apple silicon → Create Mac mini**: model **M1** (it's always
+   macOS Sonoma), zone **fr-par**, **auto-delete after 24h = OFF**.
+   - ⚠️ **Pick the plain macOS Mac mini, NOT "Mac mini with Asahi Linux."**
+     Asahi is a *Linux* image (M2-Pro only) with no Xcode — useless for iOS. The
+     M1 product is always macOS, so choosing **M1** avoids the trap. You can't
+     reinstall macOS over Asahi; a wrong-OS box must be deleted + recreated.
 3. Wait ~10–15 min. Report back **IP**, **username**, **VNC port** from Overview.
+4. **Verify OS before anything else:** `ssh macmini 'sw_vers && uname -m'` must
+   print macOS version + `arm64`. If it says `Linux` / Asahi, stop and recreate.
 
 ## Phase 3 — SSH config (Linux)
 
