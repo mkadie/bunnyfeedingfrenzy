@@ -385,9 +385,8 @@ under the `python` tag.
 
 Status **2026-08-10**: code prep done + build kit written (branch **`ios-prep`**,
 **PR #1**, not merged). Build runs on an **AWS EC2 Mac**, driven over SSH from
-this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (⚠️ its Phases 1-5
-still describe the *abandoned Scaleway* flow — see LIVE STATE for the AWS reality;
-README AWS rewrite is a TODO).
+this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (now fully AWS — 11
+phases, matches the LIVE STATE below).
 
 ### LIVE AWS state (resume here — 2026-08-10)
 - **Box is UP and verified macOS:** `mac2.metal` (M1, 16 GiB), **macOS 15.7.7**,
