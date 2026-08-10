@@ -383,6 +383,50 @@ under the `python` tag.
 
 ## 9. iOS build (touch-only first release — pygame-ios)
 
+### ☀️ MORNING SUMMARY — overnight run 2026-08-10 (BIG WIN)
+
+**The pygame game BUILDS AND RUNS on iOS.** Title screen renders correctly on the
+iOS 26.5 simulator (bunny, CLICK TO START, SETTINGS/CREDITS/HELP, "Giving everyone
+a voice"), 600+ frames, zero errors. pygame-ios is validated under Xcode 26.
+
+**What got done (all on the AWS Mac, driven over `ssh awsmac`):**
+- Xcode **26.6** activated; iOS **26.5** SDK + the 8.5 GB platform runtime installed.
+- pygame-ios generated the Xcode project; it **bundles pygame + numpy** for iOS
+  (so sound works too — no numpy wheel needed).
+- Configured: bundle id **com.kadie.bunnyfeedingfrenzy**, Universal (1,2), iOS 15,
+  landscape-only, v1.0, `ITSAppUsesNonExemptEncryption=false`, 1024² no-alpha icon.
+- **Simulator build + run: SUCCESS.** Device (arm64) Release build: **SUCCESS**.
+  Unsigned archive packages the `.app` with correct id/version/name.
+
+**Two code fixes (committed, platform-guarded, desktop/Android unchanged):**
+- `7edb269` — `main.py`: insert the module's own dir on `sys.path` (pygame-ios
+  runs us as `app/<pkg>/__main__.py`, so `from backend import …` failed with
+  ModuleNotFoundError).
+- `16b6aa6` — `backend.py` + `main.py`: **font fallback**. `pygame.font.SysFont`
+  shells out to fontconfig via `subprocess`, which iOS forbids → every text render
+  threw → black screen. Now falls back to `pygame.font.Font(None,size)` (bundled).
+
+**THE ONLY BLOCKER → needs the user:** code signing. No `.p8` on the Mac, no
+Key/Issuer/Team IDs. So archive-signing + TestFlight upload could not run.
+**Morning steps (≈10 min):**
+1. `ssh awsmac 'mkdir -p ~/.appstoreconnect/private_keys'`; copy `AuthKey_XXXX.p8` there.
+2. Give me **Key ID / Issuer ID / Team ID**.
+3. I run: `xcodebuild … archive -allowProvisioningUpdates -authenticationKey*`
+   then `-exportArchive` (method app-store-connect, destination upload) → TestFlight.
+
+**Reproducible build:** on the Mac, `cd ~/bff/ios && ./build_ios.sh &&
+./configure_xcode.sh` regenerates + configures the project from the committed repo
+(the code fixes are in the repo, so no manual patching). Working project currently
+lives at `~/bff/ios/stage/pygame-ios-template/`.
+
+**Notes / minor follow-ups:** touch + gameplay not yet exercised (simctl can't
+inject taps — verify on-device via TestFlight); Xcode logs "add
+UIApplicationSupportsIndirectInputEvents for mouse support" (harmless for touch);
+`std-nslog` (stdout→console) crashed to install and was removed — used file-based
+`~/Documents/bff_diag.log` / `bff_error.log` (our crash wrapper) for debugging.
+
+---
+
 Status **2026-08-10**: code prep done + build kit written (branch **`ios-prep`**,
 **PR #1**, not merged). Build runs on an **AWS EC2 Mac**, driven over SSH from
 this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (now fully AWS — 11
