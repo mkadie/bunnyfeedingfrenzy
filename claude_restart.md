@@ -438,6 +438,35 @@ rejects duplicates), then on the Mac: `cd ~/bff/ios && ./build_ios.sh &&
 ./configure_xcode.sh`, then `BFF_ASC_KEY_ID=… BFF_ASC_ISSUER_ID=… BFF_ASC_TEAM_ID=…
 ./sign_and_upload.sh`.
 
+### TestFlight setup (2026-08-10)
+
+- **App:** Bunny Feeding Frenzy · ASC app id **6799762826** · bundle
+  `com.kadie.bunnyfeedingfrenzy` · team **G2LH9HFSJ4**.
+- **Builds uploaded:** 1.0 (1); **1.0 (2)** adds the Bluetooth purpose string
+  (fixes ITMS-90683). Current = build **2**.
+- **Internal group "FriendsAndFamily":** trex@tssfaa.com (account holder) — gets
+  ALL builds automatically, installs instantly (no review). Pick 1.0 (2) in the
+  TestFlight app.
+- **External group "Friends & Family (External)":** testers **chrisjensen996@gmail.com**,
+  **lovett7646@gmail.com**. Build 2 submitted for **Beta App Review**
+  (state WAITING_FOR_REVIEW). After Apple approves (~a day), testers get an email
+  invite; then NEW external testers install immediately (no re-review), and new
+  *builds* need only a quick re-review. Beta review contact info + "what to test"
+  are set in ASC.
+
+**Manage TestFlight FROM THIS LINUX BOX** (no Mac needed) — the ASC API key does
+it all:
+- Key: `ios/AuthKey_KJ3CY7HWBX.p8` (gitignored). Key ID `KJ3CY7HWBX`, Issuer
+  `b5ca160b-9f6e-47be-b908-c8fae1b77a1d`. `.venv` has pyjwt+cryptography+requests.
+- **Add a tester:** `POST https://api.appstoreconnect.apple.com/v1/betaTesters`
+  with attributes {firstName,lastName,email} + relationship betaGroups=[external
+  group id] (resolve via `GET /v1/betaGroups?filter[app]=6799762826`). Returns 201.
+- Check build/review state: `GET /v1/builds?filter[app]=6799762826` and
+  `GET /v1/builds/{id}/betaAppReviewSubmission`.
+- The Mac (`ssh awsmac`) is only needed to BUILD/sign a new binary, not for
+  tester/review management. A reboot keeps the same IP; the build keychain
+  re-locks (unlock with `bff-build-2026`) but the dist cert/profile persist.
+
 **Reproducible build:** on the Mac, `cd ~/bff/ios && ./build_ios.sh &&
 ./configure_xcode.sh` regenerates + configures the project from the committed repo
 (the code fixes are in the repo, so no manual patching). Working project currently
