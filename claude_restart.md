@@ -383,11 +383,32 @@ under the `python` tag.
 
 ## 9. iOS build (touch-only first release — pygame-ios)
 
-Status **2026-08-09**: code prep complete + build kit written, on branch
-**`ios-prep`** (**PR #1**, not yet merged). The actual build runs on a **cloud
-Mac (Scaleway M1, fr-par), driven over SSH from this Linux box** (VNC only for a
-few GUI dialogs). Full walkthrough: **`ios/README_BUILD.md`** (a prep-handoff's
-SSH/tmux/Scaleway/API-key-signing infrastructure folded onto the pygame-ios path).
+Status **2026-08-10**: code prep done + build kit written (branch **`ios-prep`**,
+**PR #1**, not merged). Build runs on an **AWS EC2 Mac**, driven over SSH from
+this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (⚠️ its Phases 1-5
+still describe the *abandoned Scaleway* flow — see LIVE STATE for the AWS reality;
+README AWS rewrite is a TODO).
+
+### LIVE AWS state (resume here — 2026-08-10)
+- **Box is UP and verified macOS:** `mac2.metal` (M1, 16 GiB), **macOS 15.7.7**,
+  **arm64**, user **`ec2-user`**. Dedicated Host **`h-09811d34a56b18d96`**,
+  **us-east-1 / `use1-az2`**.
+- **Connect:** `ssh awsmac` (entry already in `~/.ssh/config` on this Linux box).
+  HostName `ec2-32-193-225-65.compute-1.amazonaws.com` (public DNS/IP **changes on
+  stop/start** — update the config's HostName if SSH starts timing out; also the
+  SG allows SSH from "My IP" only, re-add your IP if it changed).
+- **Key:** `ios/bff-mac.pem` (chmod 400, **gitignored** via `*.pem`). RSA.
+- **Billing:** per-HOST ~$0.65/hr, runs even when instance stopped; **only
+  releasing host `h-09811d34a56b18d96` stops it** (terminate → ~1hr scrub →
+  release). $100 promo credit (~6 days). Scaleway was abandoned (no capacity /
+  got Asahi Linux).
+- **Disk:** already full 200 GiB (APFS auto-expanded — no resize needed).
+- **Progress:** Homebrew present (`/opt/homebrew/bin/brew`; add to PATH via
+  `eval "$(/opt/homebrew/bin/brew shellenv)"`). **Installing** tmux + python@3.13
+  + xcodes (backgrounded). **Xcode 26 NOT yet installed** — needs the user's
+  Apple ID + 2FA (interactive; see Next steps).
+- **Requires Xcode 26 + iOS 26 SDK** for App Store uploads (Apple, since
+  2026-04-28); AMI is macOS 15.7.7 which supports it.
 
 ### Fixed facts (do not re-derive) + hard rules
 - **iOS Bundle ID `com.kadie.bunnyfeedingfrenzy`** (≠ Android's `com.tssfaa.…` —
@@ -398,9 +419,10 @@ SSH/tmux/Scaleway/API-key-signing infrastructure folded onto the pygame-ios path
   signing/upload via `xcodebuild -authenticationKey*`.
 - **Universal** (iPhone + iPad, family `1,2`), **min iOS 15**. Test device: iPad
   Air 3 + daughters' iPhones via TestFlight.
-- **Hard rules:** never FileVault the Mac; never delete/recreate it; no Scaleway
-  24h auto-delete; long jobs in **tmux**; **user enters all credentials** (Apple
-  ID / 2FA / payments / ASC); v1.0 requests **no camera/mic/motion**.
+- **Hard rules:** never FileVault the Mac; long jobs in **tmux** (SSH drops);
+  **user enters all credentials** (Apple ID / 2FA / AWS console / ASC); v1.0
+  requests **no camera/mic/motion**. **To stop AWS billing:** terminate instance
+  → ~1hr scrub → **release the host** (remind user before any terminate/release).
 
 > Note: an earlier handoff called this "a Kivy game" and pointed at kivy-ios —
 > **wrong, it's pygame** (see below). We took its infrastructure, not its engine.
@@ -466,20 +488,31 @@ downgrade. Bump the version in `build_ios.sh` when the
 [template list](https://github.com/seekerluke/pygame-ios-templates/blob/main/patches/pygame-ce.json)
 adds a newer one.
 
-### Next steps (SSH-driven — details in `ios/README_BUILD.md`)
-1. **Linux:** ensure `~/.ssh/id_ed25519` exists; user uploads the pubkey to
-   Scaleway **before** creating the Mac (injected at install).
-2. **User (browser):** create the Scaleway M1 (fr-par, stable macOS, auto-delete
-   OFF); report IP/username/VNC port; add `Host macmini` to `~/.ssh/config` with
-   `ServerAlive*`.
-3. **Mac (SSH + tmux):** Homebrew + python@3.13 + tmux; `xcodes install --latest`
-   (user does the Apple-ID/2FA prompt); `pip install pygame-ios`; clone repo,
-   `git checkout ios-prep`.
-4. `cd ios && ./build_ios.sh`; set the Xcode project settings (bundle id
-   `com.kadie.…`, Universal, iOS 15, orientation, no-alpha icon, encryption flag).
-5. Run on device; **then Archive → export/upload with the API key EARLY**
-   (make-or-break). If blocked → kivy-ios + custom pygame recipe, or Kivy backend.
-6. TestFlight; then merge PR #1 once validated.
+### Next steps (resume from LIVE AWS state above)
+1. **DONE:** box up (macOS 15.7.7 / arm64); `ssh awsmac` works; installed
+   Homebrew 6.0.15, tmux 3.7b, **python@3.13 (3.13.15)**, **xcodes 2.0.3**
+   (prebuilt binary — the brew formula failed to compile with only CLT).
+2. **USER — install Xcode 26 (interactive; needs Apple ID + 2FA).** In a real
+   terminal on this Linux box: `ssh awsmac`, then `tmux new -s xcode`, then
+   `xcodes install --latest` (enter Apple ID + 2FA; any Apple ID works). After:
+   `sudo xcodebuild -license accept` ·
+   `sudo xcode-select -s /Applications/Xcode*.app/Contents/Developer` ·
+   `xcodebuild -runFirstLaunch`. Verify `xcodebuild -version` (**26.x**) and
+   `xcodebuild -showsdks | grep iphoneos` (**iOS 26 SDK**). ~45 GB, hours — tmux.
+3. **Build (pygame-ios — NOT kivy):** put the repo on the Mac (`git clone
+   https://github.com/mkadie/bunnyfeedingfrenzy.git ~/bff && cd ~/bff &&
+   git checkout ios-prep`), then `python3.13 -m pip install pygame-ios`, then
+   `cd ios && ./build_ios.sh` (runs `pygame_ios . main.py 2.5.6`). NO kivy-ios
+   `toolchain build` — that step is skipped on this path.
+4. **Configure the Xcode project:** bundle id `com.kadie.bunnyfeedingfrenzy`,
+   project/scheme `BunnyFeedingFrenzy`, Universal (1,2), iOS 15, landscape-only,
+   no-alpha 1024² icon, `ITSAppUsesNonExemptEncryption=false`, no cam/mic/motion,
+   `ENABLE_BITCODE=NO`, `STRIP_*=NO`.
+5. **Sign + archive + upload EARLY** with the `.p8` API key (`xcodebuild …
+   -authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID`) — this
+   validates the ASC upload, the pygame-ios risk. If blocked → kivy-ios + custom
+   pygame recipe, or Kivy backend rewrite.
+6. **TestFlight**; merge PR #1 once validated.
 
 ---
 
