@@ -29,7 +29,7 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 | Touch accessibility | ✅ Menu taps reliable (nearest-button); illustrated in-app HELP with on-screen CLOSE |
 | **Signed AAB** | ✅ **v7 built & verified 2026-07-25**: `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab` (~47 MB), `jar verified`, signed CN=Michael Kadie / TSSFAA.COM, **versionCode 7** / **targetSdk 36** / minSdk 24 / versionName 1.0. |
 | Play Store | ⏳ App + internal-testing track exist (had crashing v4; v6 was installed for testing). **Next: upload the v7 AAB.** |
-| **iOS build** | 🚀 **v1.0 (1) UPLOADED to TestFlight** (2026-08-10, AWS EC2 Mac). pygame game builds+runs+signs on iOS 26; app ASC id 6799762826. Branch **`ios-prep`** / PR #1. Remaining = App Store Connect test setup + on-device play-test. See §9 morning summary. |
+| **iOS build** | 🚀 **On TestFlight** (2026-08-10, AWS EC2 Mac). Builds **1.0 (1)** + **1.0 (2)** (build 2 adds Bluetooth purpose string) uploaded & VALID; app ASC id 6799762826. Build 2 **submitted for Beta App Review — WAITING_FOR_REVIEW**. Internal + external groups set (see §9). Branch **`ios-prep`** / PR #1. Manage testers/review from Linux via the ASC API key. |
 | Git | ✅ Android work on `origin/main`; **iOS prep on `origin/ios-prep` (PR #1, not yet merged)** |
 
 **Primary task**: Upload the built **v7** AAB (path above) to the Play
@@ -447,12 +447,30 @@ rejects duplicates), then on the Mac: `cd ~/bff/ios && ./build_ios.sh &&
 - **Internal group "FriendsAndFamily":** trex@tssfaa.com (account holder) — gets
   ALL builds automatically, installs instantly (no review). Pick 1.0 (2) in the
   TestFlight app.
-- **External group "Friends & Family (External)":** testers **chrisjensen996@gmail.com**,
-  **lovett7646@gmail.com**. Build 2 submitted for **Beta App Review**
-  (state WAITING_FOR_REVIEW). After Apple approves (~a day), testers get an email
+- **External group "Friends & Family (External)":** testers
+  **chrisjensen996@gmail.com**, **lovett7646@gmail.com** (Danielle Lovett),
+  **metalmaster2000@yahoo.com** (Paul Lee). Build 2 submitted for **Beta App
+  Review** — **as of 2026-08-10 still `WAITING_FOR_REVIEW`** (first external
+  review takes hours–~48h). After Apple approves, these testers get an email
   invite; then NEW external testers install immediately (no re-review), and new
-  *builds* need only a quick re-review. Beta review contact info + "what to test"
-  are set in ASC.
+  *builds* need only a quick re-review. Beta review contact + "what to test" set.
+- **Marketing-user invites sent** (to enable INTERNAL testing) for **Danielle
+  Lovett** and **Paul Lee** — expire **2026-08-13**. Internal testers must be
+  account users, so each must ACCEPT the emailed invite first; THEN add them to
+  the internal FriendsAndFamily group (see resume steps). Chris is already a
+  Marketing user (could be added to internal too if wanted).
+
+#### ⏭ TestFlight pending / resume actions
+1. **Check review:** `GET /v1/builds?filter[app]=6799762826` then per build
+   `GET /v1/builds/{id}/betaAppReviewSubmission` → `betaReviewState`
+   (WAITING_FOR_REVIEW → IN_REVIEW → APPROVED). When APPROVED, external invites
+   auto-send.
+2. **After Danielle/Paul accept their user invites** (check `GET /v1/users`):
+   add each to internal → `POST /v1/betaGroups/{internalId}/relationships/betaTesters`
+   with their `betaTesters` id. (Direct add before acceptance returns 409
+   STATE_ERROR.)
+3. **Add future testers** (external, instant): `POST /v1/betaTesters` with
+   betaGroups=[external group id]. All doable FROM LINUX (no Mac).
 
 **Manage TestFlight FROM THIS LINUX BOX** (no Mac needed) — the ASC API key does
 it all:
