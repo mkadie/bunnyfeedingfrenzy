@@ -12,6 +12,16 @@ def H(): return {"Authorization":"Bearer "+tok(),"Content-Type":"application/jso
 base="https://api.appstoreconnect.apple.com/v1"
 d=os.path.expanduser("~/build/signing")
 
+# 0) Revoke any existing iOS Distribution certs first.  Their private keys lived
+#    only on the (now torn-down) build Mac and are useless, and Apple caps the
+#    number of distribution certs -- without this, repeated fresh-Mac rebuilds
+#    eventually fail with a cert-limit error.  Safe: already-uploaded/processed
+#    builds stay valid; revoking only blocks FUTURE signing with the old cert.
+for c in requests.get(base+"/certificates?limit=200",headers=H()).json().get("data",[]):
+    if c["attributes"].get("certificateType")=="IOS_DISTRIBUTION":
+        requests.delete(base+"/certificates/"+c["id"],headers=H())
+        print("revoked stale dist cert",c["id"],c["attributes"].get("name"))
+
 # 1) distribution certificate from our CSR
 csr=open(d+"/dist.csr").read()
 r=requests.post(base+"/certificates",headers=H(),json={"data":{"type":"certificates","attributes":{"certificateType":"IOS_DISTRIBUTION","csrContent":csr}}})

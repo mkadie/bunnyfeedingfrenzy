@@ -438,6 +438,46 @@ rejects duplicates), then on the Mac: `cd ~/bff/ios && ./build_ios.sh &&
 ./configure_xcode.sh`, then `BFF_ASC_KEY_ID=… BFF_ASC_ISSUER_ID=… BFF_ASC_TEAM_ID=…
 ./sign_and_upload.sh`.
 
+### 🔄 REBUILD ON A FRESH MAC (Mac torn down to stop billing)
+
+**Nothing important is lost by teardown.** The shipped app, TestFlight
+groups/testers, uploaded builds, bundle ID, and App Store certs all live in
+**App Store Connect (cloud)**. The build kit + all code fixes are in this repo.
+The ONE irreplaceable local secret is the **ASC API key**
+`ios/AuthKey_KJ3CY7HWBX.p8` (gitignored, on THIS Linux box) — guard it; if lost,
+make a new key in ASC → Users and Access → Integrations. (The build keychain +
+distribution cert on the Mac ARE lost, but `sign_and_upload.sh`/`mk_signing.py`
+recreate them — mk_signing.py now auto-revokes the stale dist cert first, so
+rebuilds never hit Apple's cert cap.)
+
+**Fixed IDs:** app **6799762826** · bundle `com.kadie.bunnyfeedingfrenzy` · team
+**G2LH9HFSJ4** · ASC key **KJ3CY7HWBX** / issuer
+**b5ca160b-9f6e-47be-b908-c8fae1b77a1d**. Last shipped build number = **2**.
+
+**Steps to cut a new build later:**
+1. **Provision a new AWS EC2 Mac** — `mac2.metal`, us-east-1 / `use1-az2`, AMI
+   macOS **15.6+ ARM64** (`ios/README_BUILD.md` Phase 1-2). Add `awsmac` to
+   `~/.ssh/config` with the NEW public DNS; verify `ssh awsmac 'sw_vers && uname -m'`
+   → macOS + arm64.
+2. **Set up the Mac** (README Phase 4-5): `brew install tmux python@3.13`;
+   install the **xcodes prebuilt binary** (brew formula fails on CLT-only —
+   `curl` the release zip → `/opt/homebrew/bin/xcodes`); `xcodes install --latest`
+   (USER enters Apple ID + 2FA) → `sudo xcodebuild -license accept` /
+   `xcode-select -s /Applications/Xcode*.app/Contents/Developer` /
+   `-runFirstLaunch`; then `xcodebuild -downloadPlatform iOS` (8.5 GB runtime).
+3. **Code + tools:** `git clone https://github.com/mkadie/bunnyfeedingfrenzy.git ~/bff
+   && cd ~/bff && git checkout ios-prep`; `python3.13 -m venv ~/pgvenv &&
+   ~/pgvenv/bin/pip install pygame-ios pyjwt cryptography requests`; copy the
+   `.p8` to the Mac `~/.appstoreconnect/private_keys/AuthKey_KJ3CY7HWBX.p8`.
+4. **Build + configure** (bump the build number — ASC rejects duplicates):
+   `cd ~/bff/ios && ./build_ios.sh && BFF_BUILD_NUMBER=3 ./configure_xcode.sh`.
+5. **Sign + upload:** `BFF_ASC_KEY_ID=KJ3CY7HWBX
+   BFF_ASC_ISSUER_ID=b5ca160b-9f6e-47be-b908-c8fae1b77a1d
+   BFF_ASC_TEAM_ID=G2LH9HFSJ4 ./sign_and_upload.sh` (build keychain pass baked
+   in: `bff-build-2026`).
+6. **TestFlight** (submit for review / manage testers) — all from THIS Linux box
+   via the ASC API key; no Mac needed (see below).
+
 ### TestFlight setup (2026-08-10)
 
 - **App:** Bunny Feeding Frenzy · ASC app id **6799762826** · bundle
