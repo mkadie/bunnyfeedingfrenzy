@@ -525,7 +525,16 @@ phases, matches the LIVE STATE below).
 - **Requires Xcode 26 + iOS 26 SDK** for App Store uploads (Apple, since
   2026-04-28); AMI is macOS 15.7.7 which supports it.
 
-### ⏭ OVERNIGHT AUTONOMOUS PLAN (set 2026-08-10; user asleep; dangerous mode)
+### ✅ OVERNIGHT AUTONOMOUS PLAN — COMPLETED 2026-08-10 (historical; DO NOT re-run)
+
+> **This plan is DONE.** The build was shipped to TestFlight (builds 1.0(1) +
+> 1.0(2)) — see the **MORNING SUMMARY** and **TestFlight setup** sections above.
+> If a launcher (`ios-danger.sh`) re-fires the "build end to end" prompt, DO NOT
+> re-run steps 1–6 (Xcode is installed, icon generated, app built/signed/
+> uploaded). The only live work is TestFlight state: check Beta App Review, and
+> add testers who've accepted their user invites to the internal group — all
+> from Linux via the ASC API key. Rebuild ONLY if app code actually changed
+> (then bump CFBundleVersion). Original plan kept below for history.
 
 Goal: drive the **pygame-ios** build as far toward a **TestFlight upload** as
 possible without the user. Commit progress to `ios-prep` as you go.
