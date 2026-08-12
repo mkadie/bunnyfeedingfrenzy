@@ -444,9 +444,10 @@ rejects duplicates), then on the Mac: `cd ~/bff/ios && ./build_ios.sh &&
   `com.kadie.bunnyfeedingfrenzy` · team **G2LH9HFSJ4**.
 - **Builds uploaded:** 1.0 (1); **1.0 (2)** adds the Bluetooth purpose string
   (fixes ITMS-90683). Current = build **2**.
-- **Internal group "FriendsAndFamily":** trex@tssfaa.com (account holder) — gets
-  ALL builds automatically, installs instantly (no review). Pick 1.0 (2) in the
-  TestFlight app.
+- **Internal group "FriendsAndFamily":** trex@tssfaa.com (account holder),
+  chrisjensen996@gmail.com (Chris), lovett7646@gmail.com (Danielle — accepted her
+  user invite). Internal testers get ALL builds automatically, install instantly
+  (no review) — pick 1.0 (2) in the TestFlight app.
 - **External group "Friends & Family (External)":** testers
   **chrisjensen996@gmail.com**, **lovett7646@gmail.com** (Danielle Lovett),
   **metalmaster2000@yahoo.com** (Paul Lee). Build 2 submitted for **Beta App
@@ -454,11 +455,11 @@ rejects duplicates), then on the Mac: `cd ~/bff/ios && ./build_ios.sh &&
   review takes hours–~48h). After Apple approves, these testers get an email
   invite; then NEW external testers install immediately (no re-review), and new
   *builds* need only a quick re-review. Beta review contact + "what to test" set.
-- **Marketing-user invites sent** (to enable INTERNAL testing) for **Danielle
-  Lovett** and **Paul Lee** — expire **2026-08-13**. Internal testers must be
-  account users, so each must ACCEPT the emailed invite first; THEN add them to
-  the internal FriendsAndFamily group (see resume steps). Chris is already a
-  Marketing user (could be added to internal too if wanted).
+- **Marketing-user invites** (to enable INTERNAL testing): **Danielle Lovett —
+  ACCEPTED**, now an account user and added to internal. **Paul Lee
+  (metalmaster2000@yahoo.com) — still PENDING** (invite expires 2026-08-13); add
+  him to internal once he accepts. (A separate pending invite,
+  docu_pro_solutions@icloud.com, was created outside this flow.)
 
 #### ⏭ TestFlight pending / resume actions
 1. **Check review:** `GET /v1/builds?filter[app]=6799762826` then per build
