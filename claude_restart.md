@@ -490,15 +490,17 @@ rebuilds never hit Apple's cert cap.)
   (no review) — pick 1.0 (2) in the TestFlight app.
 - **External group "Friends & Family (External)":** testers
   **chrisjensen996@gmail.com**, **lovett7646@gmail.com** (Danielle Lovett),
-  **metalmaster2000@yahoo.com** (Paul Lee). Build 2 submitted for **Beta App
+  **metalmaster2000@yahoo.com** (Paul Lee), **nova.b.mai@gmail.com** (Nova Mai)
+  [+ docu_pro_solutions@icloud.com, added outside this flow]. Build 2 submitted for **Beta App
   Review** — **as of 2026-08-10 still `WAITING_FOR_REVIEW`** (first external
   review takes hours–~48h). After Apple approves, these testers get an email
   invite; then NEW external testers install immediately (no re-review), and new
   *builds* need only a quick re-review. Beta review contact + "what to test" set.
 - **Marketing-user invites** (to enable INTERNAL testing): **Danielle Lovett —
   ACCEPTED**, now an account user and added to internal. **Paul Lee
-  (metalmaster2000@yahoo.com) — still PENDING** (invite expires 2026-08-13); add
-  him to internal once he accepts. (A separate pending invite,
+  (metalmaster2000@yahoo.com) — PENDING** (expires 2026-08-13) and **Nova Mai
+  (nova.b.mai@gmail.com) — PENDING** (expires 2026-08-14); add each to internal
+  once they accept. (A separate pending invite,
   docu_pro_solutions@icloud.com, was created outside this flow.)
 
 #### ⏭ TestFlight pending / resume actions
