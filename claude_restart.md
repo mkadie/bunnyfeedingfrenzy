@@ -388,10 +388,11 @@ under the `python` tag.
 These are in the repo but not in the TestFlight build yet. They ship in the next
 iOS build (**1.0 (3)**) and the next Android build — the next `build_ios.sh` run
 picks them up automatically (remember to bump the build number). As of 2026-08-15:
-1. **Credits cleaned** — removed the fake sponsor names; the CREDITS empty-state
-   now reads *"Thank-yous to our supporters are coming with the next update."*
-   (`Sponsors.txt`, `sponsors.py`; commit `8b3e5f3`). Add real tiers to
-   `Sponsors.txt` to list supporters.
+1. **Credits cleaned + personal thank-you** — removed the fake sponsor names;
+   CREDITS empty-state now reads *"Thank-yous to our supporters are coming with
+   the next update."*, and always shows a **"FOR BEING AMAZING — Angel, Nova,
+   Aryana"** block (`Sponsors.txt`, `sponsors.py`; commits `8b3e5f3` + credits
+   thank-you). Add real tiers to `Sponsors.txt` to list supporters.
 2. **Make-it-rain gets rarer as levels climb** — while actively raining
    (`rain_timer > 0`), a rolled make-it-rain (BLUE) bunny stays blue only if
    `roll==100` or `roll > level`, else becomes the GOLD multiplier bunny (rain

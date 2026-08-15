@@ -53,6 +53,10 @@ def credit_lines(tiers):
     """(kind, text) rows for the vertical credits scroll.
     kind in {'title','tier','name','blank'} drives styling."""
     out = [("title", "THANK YOU"), ("blank", "")]
+    # A personal thank-you, always shown.
+    out += [("tier", "FOR BEING AMAZING"),
+            ("name", "Angel"), ("name", "Nova"), ("name", "Aryana"),
+            ("blank", "")]
     for t in tiers:
         out.append(("tier", t["tier"].upper()))
         for n in t["names"]:
