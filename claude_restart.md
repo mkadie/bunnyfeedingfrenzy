@@ -383,6 +383,22 @@ under the `python` tag.
 
 ## 9. iOS build (touch-only first release — pygame-ios)
 
+### ⚠️ PENDING FOR NEXT BUILD (committed to `ios-prep`, NOT in shipped 1.0(2))
+
+These are in the repo but not in the TestFlight build yet. They ship in the next
+iOS build (**1.0 (3)**) and the next Android build — the next `build_ios.sh` run
+picks them up automatically (remember to bump the build number). As of 2026-08-15:
+1. **Credits cleaned** — removed the fake sponsor names; the CREDITS empty-state
+   now reads *"Thank-yous to our supporters are coming with the next update."*
+   (`Sponsors.txt`, `sponsors.py`; commit `8b3e5f3`). Add real tiers to
+   `Sponsors.txt` to list supporters.
+2. **Make-it-rain gets rarer as levels climb** — while actively raining
+   (`rain_timer > 0`), a rolled make-it-rain (BLUE) bunny stays blue only if
+   `roll==100` or `roll > level`, else becomes the GOLD multiplier bunny (rain
+   ~100% at lvl 1 → ~1% floor at lvl 100+). Doesn't touch the cloud-charged
+   (`rain_ready`→gold) case or normal blue spawns. (`game.py:_roll_color`;
+   commits `f977396` / `93f39e3` / `7d72cfb`).
+
 ### ☀️ MORNING SUMMARY — overnight run 2026-08-10 (🚀 SHIPPED TO TESTFLIGHT)
 
 **Bunny Feeding Frenzy is BUILT, SIGNED, and UPLOADED to App Store Connect /
