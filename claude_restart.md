@@ -563,26 +563,30 @@ Status **2026-08-10**: code prep done + build kit written (branch **`ios-prep`**
 this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (now fully AWS — 11
 phases, matches the LIVE STATE below).
 
-### LIVE AWS state (resume here — 2026-08-10)
-- **Box is UP and verified macOS:** `mac2.metal` (M1, 16 GiB), **macOS 15.7.7**,
-  **arm64**, user **`ec2-user`**. Dedicated Host **`h-09811d34a56b18d96`**,
-  **us-east-1 / `use1-az2`**.
-- **Connect:** `ssh awsmac` (entry already in `~/.ssh/config` on this Linux box).
-  HostName `ec2-32-193-225-65.compute-1.amazonaws.com` (public DNS/IP **changes on
-  stop/start** — update the config's HostName if SSH starts timing out; also the
-  SG allows SSH from "My IP" only, re-add your IP if it changed).
-- **Key:** `ios/bff-mac.pem` (chmod 400, **gitignored** via `*.pem`). RSA.
-- **Billing:** per-HOST ~$0.65/hr, runs even when instance stopped; **only
-  releasing host `h-09811d34a56b18d96` stops it** (terminate → ~1hr scrub →
-  release). $100 promo credit (~6 days). Scaleway was abandoned (no capacity /
-  got Asahi Linux).
-- **Disk:** already full 200 GiB (APFS auto-expanded — no resize needed).
-- **Progress:** Homebrew present (`/opt/homebrew/bin/brew`; add to PATH via
-  `eval "$(/opt/homebrew/bin/brew shellenv)"`). **Installing** tmux + python@3.13
-  + xcodes (backgrounded). **Xcode 26 NOT yet installed** — needs the user's
-  Apple ID + 2FA (interactive; see Next steps).
-- **Requires Xcode 26 + iOS 26 SDK** for App Store uploads (Apple, since
-  2026-04-28); AMI is macOS 15.7.7 which supports it.
+### LIVE AWS state (resume here — updated 2026-08-15; relaunched via AWS CLI)
+- **Box is UP (FRESH/bare) & verified macOS:** `mac2.metal` (M1), **macOS 15.7.8**,
+  **arm64**, user **`ec2-user`**. Dedicated Host **`h-0ed56f53d1597e756`**,
+  instance **`i-0919ebeec82fbb4f1`**, **us-east-1 / us-east-1b**. (Prior host
+  h-09811… was released on teardown; this is a new host + instance.)
+- **Connect:** `ssh awsmac` (config repointed). HostName
+  `ec2-3-94-85-38.compute-1.amazonaws.com` / IP `3.94.85.38` (**changes on
+  stop/start**). SG `sg-015599bf05935fafd` allows SSH from the Linux box IP
+  (172.58.210.166/32) — re-authorize if the Linux IP changes.
+- **AWS CLI now configured on the Linux box** (account 879807128113, user
+  `trex_linux_full_access` + AmazonEC2FullAccess) — provision/terminate via
+  `aws ec2` from here. **Provision recipe used:** `run-instances --instance-type
+  mac2.metal --image-id <latest amzn-ec2-macos-15.x-arm64> --key-name bff-mac
+  --subnet-id subnet-047c115845aec115c --security-group-ids sg-015599bf05935fafd
+  --placement HostId=h-0ed56f53d1597e756,Tenancy=host --block-device-mappings
+  200GiB gp3 on /dev/sda1`; wait `instance-status-ok`.
+- **Key:** `ios/bff-mac.pem` (chmod 400, gitignored). Key pair `bff-mac` persists
+  in AWS across teardowns.
+- **Billing:** per-HOST (~$0.65/hr) — stop won't help; **release host
+  `h-0ed56f53d1597e756`** to end (terminate instance → ~1hr scrub → release host).
+- **FRESH box — nothing installed yet.** Follow "🔄 REBUILD ON A FRESH MAC" above:
+  brew tmux+python@3.13, xcodes prebuilt binary, **Xcode 26 (user Apple ID+2FA)**,
+  `-downloadPlatform iOS`, then build_ios.sh + `BFF_BUILD_NUMBER=3` configure_xcode.sh
+  + sign_and_upload.sh. AMI macOS 15.7.8 supports Xcode 26 / iOS 26 SDK.
 
 ### ✅ OVERNIGHT AUTONOMOUS PLAN — COMPLETED 2026-08-10 (historical; DO NOT re-run)
 
