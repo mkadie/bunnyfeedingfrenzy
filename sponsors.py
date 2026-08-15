@@ -59,6 +59,8 @@ def credit_lines(tiers):
             out.append(("name", n))
         out.append(("blank", ""))
     if not tiers:
-        out += [("name", "Add donors to Sponsors.txt"),
-                ("blank", ""), ("name", "Support us at TSSFAA.com")]
+        out += [("name", "Thank-yous to our supporters"),
+                ("name", "are coming with the next update."),
+                ("blank", ""),
+                ("name", "Support R.O.A.R. at TSSFAA.com")]
     return out
