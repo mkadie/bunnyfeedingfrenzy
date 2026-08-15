@@ -542,7 +542,14 @@ class Game:
         if random.random() < cfg.PURPLE_CHANCE:
             return "gold" if self.sleep_ready else "purple"
         if random.random() < cfg.BLUE_CHANCE:
-            return "gold" if self.rain_ready else "blue"
+            if self.rain_ready:
+                return "gold"          # rain cloud already charged -> multiplier
+            # Rain gets rarer as the game progresses: a rolled make-it-rain
+            # (blue) bunny stays blue only if a 1-100 roll is 1 (a small floor)
+            # or exceeds the current level; otherwise it becomes the GOLD
+            # multiplier bunny.  So level 1 -> ~always rain, high levels -> ~1%.
+            roll = random.randint(1, 100)
+            return "blue" if (roll == 1 or roll > self.level) else "gold"
         if random.random() < cfg.RAINBOW_CHANCE:
             return "rainbow"
         return "normal"
