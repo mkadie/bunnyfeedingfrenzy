@@ -564,12 +564,12 @@ this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (now fully AWS — 1
 phases, matches the LIVE STATE below).
 
 ### LIVE AWS state (resume here — updated 2026-08-15; relaunched via AWS CLI)
-- **Box is UP (FRESH/bare) & verified macOS:** `mac2.metal` (M1), **macOS 15.7.8**,
+- **Box is UP (FRESH/bare) & verified macOS:** `mac2.metal` (M1), **macOS 26.6 (Tahoe)**,
   **arm64**, user **`ec2-user`**. Dedicated Host **`h-0ed56f53d1597e756`**,
-  instance **`i-0919ebeec82fbb4f1`**, **us-east-1 / us-east-1b**. (Prior host
+  instance **`i-048c666799c3b4f0c`**, **us-east-1 / us-east-1b**. (Prior host
   h-09811… was released on teardown; this is a new host + instance.)
 - **Connect:** `ssh awsmac` (config repointed). HostName
-  `ec2-3-94-85-38.compute-1.amazonaws.com` / IP `3.94.85.38` (**changes on
+  `ec2-34-201-46-78.compute-1.amazonaws.com` / IP `34.201.46.78` (**changes on
   stop/start**). SG `sg-015599bf05935fafd` allows SSH from the Linux box IP
   (172.58.210.166/32) — re-authorize if the Linux IP changes.
 - **AWS CLI now configured on the Linux box** (account 879807128113, user
@@ -586,7 +586,7 @@ phases, matches the LIVE STATE below).
 - **FRESH box — nothing installed yet.** Follow "🔄 REBUILD ON A FRESH MAC" above:
   brew tmux+python@3.13, xcodes prebuilt binary, **Xcode 26 (user Apple ID+2FA)**,
   `-downloadPlatform iOS`, then build_ios.sh + `BFF_BUILD_NUMBER=3` configure_xcode.sh
-  + sign_and_upload.sh. AMI macOS 15.7.8 supports Xcode 26 / iOS 26 SDK.
+  + sign_and_upload.sh. Reprovisioned to macOS 26 (Tahoe) 2026-08-15 because latest Xcode 26.6 now requires macOS 26.2 (the 15.7.8 box couldn't install it). AMI ami-00581768de76ab4d1.
 
 ### ✅ OVERNIGHT AUTONOMOUS PLAN — COMPLETED 2026-08-10 (historical; DO NOT re-run)
 
