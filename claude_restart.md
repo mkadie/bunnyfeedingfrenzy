@@ -383,6 +383,18 @@ under the `python` tag.
 
 ## 9. iOS build (touch-only first release — pygame-ios)
 
+### ✅ SHIPPED IN 1.0(3) — 2026-08-15 (credits + rain rarity)
+
+Build **1.0 (3)** uploaded from the Tahoe Mac, VALID, submitted for external Beta
+Review (WAITING_FOR_REVIEW); internal testers get it automatically. Includes the
+credits cleanup (+ 'FOR BEING AMAZING: Angel, Nova, Aryana') and the make-it-rain
+rarity change. App Store screenshots generated: `screenshots/appstore/` (iPhone
+6.5" 2688x1242, iPad 13" 2732x2048; regenerate via `screenshots/make_appstore_shots.py`).
+Gotcha fixed: a stray `aws/` (AWS CLI installer) in the project got packaged as
+Linux-ELF frameworks -> upload rejected; now excluded in build_ios.sh + gitignored.
+
+<details><summary>(historical) pre-1.0(3) pending list</summary>
+
 ### ⚠️ PENDING FOR NEXT BUILD (committed to `ios-prep`, NOT in shipped 1.0(2))
 
 These are in the repo but not in the TestFlight build yet. They ship in the next
@@ -399,6 +411,8 @@ picks them up automatically (remember to bump the build number). As of 2026-08-1
    ~100% at lvl 1 → ~1% floor at lvl 100+). Doesn't touch the cloud-charged
    (`rain_ready`→gold) case or normal blue spawns. (`game.py:_roll_color`;
    commits `f977396` / `93f39e3` / `7d72cfb`).
+
+</details>
 
 ### ☀️ MORNING SUMMARY — overnight run 2026-08-10 (🚀 SHIPPED TO TESTFLIGHT)
 
