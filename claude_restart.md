@@ -594,6 +594,15 @@ Status **2026-08-10**: code prep done + build kit written (branch **`ios-prep`**
 this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (now fully AWS — 11
 phases, matches the LIVE STATE below).
 
+### LIVE AWS state — ⛔ TORN DOWN 2026-08-16 (no Mac running; billing stopped)
+
+Instance `i-048c666799c3b4f0c` terminated and dedicated host `h-0ed56f53d1597e756` **RELEASED** 2026-08-16 — **billing stopped**. To build
+again: allocate a mac2 host (AWS console or CLI), then **`./ios/aws_provision.sh`**
+(latest macOS, auto-repoints `ssh awsmac`), then the pipeline in "REBUILD ON A
+FRESH MAC" above. Build 1.0(3) is live on TestFlight; screenshots done; next build = 4.
+
+<details><summary>(historical) last running-box details</summary>
+
 ### LIVE AWS state (resume here — updated 2026-08-15; relaunched via AWS CLI)
 - **Box is UP (FRESH/bare) & verified macOS:** `mac2.metal` (M1), **macOS 26.6 (Tahoe)**,
   **arm64**, user **`ec2-user`**. Dedicated Host **`h-0ed56f53d1597e756`**,
@@ -618,6 +627,8 @@ phases, matches the LIVE STATE below).
   brew tmux+python@3.13, xcodes prebuilt binary, **Xcode 26 (user Apple ID+2FA)**,
   `-downloadPlatform iOS`, then build_ios.sh + `BFF_BUILD_NUMBER=3` configure_xcode.sh
   + sign_and_upload.sh. Reprovisioned to macOS 26 (Tahoe) 2026-08-15 because latest Xcode 26.6 now requires macOS 26.2 (the 15.7.8 box couldn't install it). AMI ami-00581768de76ab4d1.
+
+</details>
 
 ### ✅ OVERNIGHT AUTONOMOUS PLAN — COMPLETED 2026-08-10 (historical; DO NOT re-run)
 
