@@ -31,6 +31,7 @@ rsync -a \
   --exclude '*.pyc' \
   --exclude '.venv' --exclude 'venv' --exclude 'env' --exclude 'bin' \
   --exclude 'android' \
+  --exclude 'aws' \
   --exclude 'ios' \
   --exclude 'docs' \
   --exclude '*.md' \

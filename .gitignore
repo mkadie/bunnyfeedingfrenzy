@@ -20,3 +20,6 @@ ios/stage/
 
 # Local dangerous-mode launcher (may hold ASC IDs)
 ios-danger.sh
+
+# AWS CLI v2 installer leftover (not part of the game; keep out of builds)
+aws/
