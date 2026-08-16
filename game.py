@@ -928,11 +928,14 @@ class Game:
         self.be.text("BUNNY FEEDING", cx, 10, (255, 255, 255),
                      center=True, size=18, bold=True)
         self.be.text("FRENZY", cx, 30, (255, 226, 96), center=True, size=18, bold=True)
-        self._shadow_text("Aim with the mouse, click to throw a carrot.", cx, 58, size=9)
+        _touch = cfg.platform_name() != "desktop"
+        self._shadow_text("Tap to throw a carrot at a bunny." if _touch
+                          else "Aim with the mouse, click to throw a carrot.",
+                          cx, 58, size=9)
         self._shadow_text("Feed the bunnies before they escape!", cx, 70, size=9)
         if cfg.ASSISTIVE_MODE:
             self._shadow_text("ASSIST MODE ON", cx, 86, size=9, color=(150, 240, 170))
-        self._button("CLICK TO START", cx, 98)
+        self._button("TAP TO START" if _touch else "CLICK TO START", cx, 98)
         self._rect_button(BTN_SETTINGS, "SETTINGS", (66, 86, 120))
         self._rect_button(BTN_CREDITS, "CREDITS", (120, 70, 110))
         self._rect_button(BTN_HELP, "HELP", (60, 120, 180))   # opens the how-to-play page
