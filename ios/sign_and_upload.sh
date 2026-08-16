@@ -50,6 +50,14 @@ security import root.cer -k "$KC" >/dev/null 2>&1 || true
 security list-keychains -d user -s "$KC" System.keychain /System/Library/Keychains/SystemRootCertificates.keychain
 security default-keychain -s "$KC"
 security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPASS" "$KC" >/dev/null 2>&1
+# Trust the Apple root so codesign can build the cert chain on this headless Mac.
+# The trust-settings call itself "fails" (no GUI: 'authorization was denied'),
+# but importing the root into the System keychain is what unblocks codesign
+# (otherwise: 'unable to build chain to self-signed root' + errSecInternalComponent).
+openssl x509 -inform DER -in root.cer -out root.pem 2>/dev/null || true
+openssl x509 -inform DER -in AppleWWDRCAG3.cer -out wwdr.pem 2>/dev/null || true
+sudo security add-trusted-cert -d -r trustRoot   -k /Library/Keychains/System.keychain root.pem 2>/dev/null || true
+sudo security add-trusted-cert -d -r trustAsRoot -k /Library/Keychains/System.keychain wwdr.pem 2>/dev/null || true
 mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
 cp profile.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/"
 security find-identity -v -p codesigning "$KC" | grep Distribution

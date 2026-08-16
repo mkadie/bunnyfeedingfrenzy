@@ -483,31 +483,48 @@ rebuilds never hit Apple's cert cap.)
 
 **Fixed IDs:** app **6799762826** · bundle `com.kadie.bunnyfeedingfrenzy` · team
 **G2LH9HFSJ4** · ASC key **KJ3CY7HWBX** / issuer
-**b5ca160b-9f6e-47be-b908-c8fae1b77a1d**. Last shipped build number = **2**.
+**b5ca160b-9f6e-47be-b908-c8fae1b77a1d**. **Last shipped build number = 3** →
+next build = **4**. AWS acct 879807128113, dedicated host `h-0ed56f53d1597e756`,
+key pair `bff-mac`.
 
-**Steps to cut a new build later:**
-1. **Provision a new AWS EC2 Mac** — `mac2.metal`, us-east-1 / `use1-az2`, AMI
-   macOS **15.6+ ARM64** (`ios/README_BUILD.md` Phase 1-2). Add `awsmac` to
-   `~/.ssh/config` with the NEW public DNS; verify `ssh awsmac 'sw_vers && uname -m'`
-   → macOS + arm64.
-2. **Set up the Mac** (README Phase 4-5): `brew install tmux python@3.13`;
-   install the **xcodes prebuilt binary** (brew formula fails on CLT-only —
-   `curl` the release zip → `/opt/homebrew/bin/xcodes`); `xcodes install --latest`
-   (USER enters Apple ID + 2FA) → `sudo xcodebuild -license accept` /
-   `xcode-select -s /Applications/Xcode*.app/Contents/Developer` /
-   `-runFirstLaunch`; then `xcodebuild -downloadPlatform iOS` (8.5 GB runtime).
-3. **Code + tools:** `git clone https://github.com/mkadie/bunnyfeedingfrenzy.git ~/bff
-   && cd ~/bff && git checkout ios-prep`; `python3.13 -m venv ~/pgvenv &&
-   ~/pgvenv/bin/pip install pygame-ios pyjwt cryptography requests`; copy the
-   `.p8` to the Mac `~/.appstoreconnect/private_keys/AuthKey_KJ3CY7HWBX.p8`.
-4. **Build + configure** (bump the build number — ASC rejects duplicates):
-   `cd ~/bff/ios && ./build_ios.sh && BFF_BUILD_NUMBER=3 ./configure_xcode.sh`.
-5. **Sign + upload:** `BFF_ASC_KEY_ID=KJ3CY7HWBX
+**⚡ GO STRAIGHT TO THE LATEST macOS.** The current Xcode requires the latest
+macOS (macOS 26 Tahoe; the macOS-15 box couldn't install Xcode 26.6, forcing a
+reprovision). `ios/aws_provision.sh` auto-picks the newest macOS AMI, so this
+won't recur.
+
+**Steps to cut a new build later (mostly scripted):**
+1. **Provision (latest macOS, one command, from Linux):** ensure a mac2 host is
+   allocated + available, then `./ios/aws_provision.sh`. It finds the newest
+   macOS arm64 AMI, launches it onto the host, waits for boot, and repoints
+   `awsmac` in `~/.ssh/config`. Verify: `ssh awsmac 'sw_vers && uname -m'`.
+2. **Set up the Mac:** `eval "$(/opt/homebrew/bin/brew shellenv)"; brew install
+   tmux python@3.13`; install the **xcodes prebuilt binary** (brew formula fails
+   on CLT-only — curl the release zip → `/opt/homebrew/bin/xcodes`). Then USER
+   runs `xcodes install --latest` (Apple ID + 2FA). After: `sudo xcodebuild
+   -license accept` / `sudo xcode-select -s /Applications/Xcode*.app/Contents/Developer`
+   / `sudo xcodebuild -runFirstLaunch`; then `xcodebuild -downloadPlatform iOS`.
+3. **Code + tools onto the Mac** (repo is PRIVATE → rsync from Linux, lean —
+   exclude android/docs/aws): `rsync -az --exclude .git --exclude .venv
+   --exclude __pycache__ --exclude android --exclude docs --exclude 'ios/stage'
+   --exclude '*.pem' --exclude ios-danger.sh ./ awsmac:~/bff/` ; then on the Mac
+   `/opt/homebrew/bin/python3.13 -m venv ~/pgvenv && ~/pgvenv/bin/pip install
+   pygame-ios pyjwt cryptography requests`; copy `.p8` →
+   `~/.appstoreconnect/private_keys/`.
+4. **Build + configure** (bump build number): `cd ~/bff/ios &&
+   PATH="$HOME/pgvenv/bin:$PATH" ./build_ios.sh && BFF_BUILD_NUMBER=4 ./configure_xcode.sh`.
+5. **Sign + upload (one command):** `cd ~/bff/ios && BFF_ASC_KEY_ID=KJ3CY7HWBX
    BFF_ASC_ISSUER_ID=b5ca160b-9f6e-47be-b908-c8fae1b77a1d
-   BFF_ASC_TEAM_ID=G2LH9HFSJ4 ./sign_and_upload.sh` (build keychain pass baked
-   in: `bff-build-2026`).
-6. **TestFlight** (submit for review / manage testers) — all from THIS Linux box
-   via the ASC API key; no Mac needed (see below).
+   BFF_ASC_TEAM_ID=G2LH9HFSJ4 ./sign_and_upload.sh`. (Recreates keychain + dist
+   cert + App Store profile via the API, trusts the Apple root so codesign works
+   headless, archives, uploads. Keychain pass `bff-build-2026`.)
+6. **TestFlight** (submit for review / manage testers) — from THIS Linux box via
+   the ASC API key; no Mac needed (see below).
+
+**App Store screenshots:** 12 real emulator captures in `screenshots/appstore/`
+(iPhone 6.5in 2778x1284 + iPad 13in 2752x2064; scenes title/field/throw/happy/
+end/help). Regenerate via the `BFF_SHOT=<scene>` sim capture flow (see
+`shots.py`). Two minor touch-text items deferred: game-over "CLICK TO PLAY AGAIN"
++ help "Click / puff for more" still say "click" (title already fixed to "TAP").
 
 ### TestFlight setup (2026-08-10)
 
