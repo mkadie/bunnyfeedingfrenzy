@@ -10,3 +10,5 @@ __pycache__/
 
 # Runtime state (player-local)
 highscores.json
+tools/sim_out/
+tools/sim_stage/

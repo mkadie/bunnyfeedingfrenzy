@@ -12,6 +12,19 @@ frame; the embedded LCD is native 320x240.
 """
 
 from config_basic import *   # noqa: F401,F403  -- basic knobs become cfg.* too
+import _compat
+
+# Badgeware Tufty 2350: five buttons, no pointer or mic, native 320x240 art.
+if _compat.IS_BADGE:
+    MODE = "keys"            # A/C/UP/DOWN move the crosshair
+    FIRE_MODE = "button"     # B (or a sip/puff from the cap) throws
+    RES_SCALE = 1
+    SOUND = False            # the badge has no speaker
+    FULLSCREEN = False
+
+# Aim modes that are slower than a pointer and get the eased pace below.
+# "head" is the Sip-N-Puff cap's IMU pointing over I2C (badge only).
+TILT_LIKE_MODES = ("tilt", "head")
 
 # --------------------------------------------------------------------------
 # Display / geometry (hardware-ish; rarely changed)
@@ -151,7 +164,7 @@ def bunny_speed(level):
     s = BUNNY_BASE_SPEED + (level - 1) * BUNNY_SPEED_PER_LEVEL
     if ASSISTIVE_MODE:
         s /= ASSISTIVE_FACTOR
-    if MODE == "tilt":
+    if MODE in TILT_LIKE_MODES:
         s *= TILT_SPEED_FACTOR
     return s
 
@@ -188,7 +201,7 @@ def target_concurrent(level):
 
     Halved (min 1) in tilt mode, where aiming is slower."""
     n = max(1, min(level, MAX_CONCURRENT_CAP))
-    if MODE == "tilt":
+    if MODE in TILT_LIKE_MODES:
         n = max(1, int(round(n * TILT_BUNNY_FACTOR)))
     return n
 
@@ -255,12 +268,11 @@ def apply_difficulty():
 
 
 import json as _json   # noqa: E402
-import os as _os       # noqa: E402
 
 # Writable data dir: honour BFF_DATA_DIR (set by the Android launcher to the
 # app's private storage); otherwise sit next to the source on desktop.
-_DATA_DIR = _os.environ.get("BFF_DATA_DIR") or _os.path.dirname(__file__)
-_SETTINGS_FILE = _os.path.join(_DATA_DIR, "settings.json")
+# (on the badge: /state/bunny_settings.json -- see _compat.data_path)
+_SETTINGS_FILE = _compat.data_path("settings.json")
 
 
 def _load_settings():

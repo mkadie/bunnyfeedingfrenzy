@@ -16,7 +16,7 @@ BUNNY_H = art.BUNNY_IDLE.h   # 16
 
 
 def _unit(hx, vy):
-    m = math.hypot(hx, vy)
+    m = math.sqrt(hx * hx + vy * vy)
     if m == 0:
         return (0.0, 0.0)
     return (hx / m, vy / m)

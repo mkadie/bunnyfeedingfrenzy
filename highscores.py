@@ -10,11 +10,11 @@ filesystem just uses the in-memory defaults.
 """
 
 import json
-import os
 
+import _compat
 import config as cfg
 
-_FILE = os.path.join(os.path.dirname(__file__), "highscores.json")
+_FILE = _compat.data_path("highscores.json")
 
 VALID_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
 

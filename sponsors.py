@@ -10,9 +10,9 @@ e.g.  500, Gold, {Alice Johnson, The Doe Family}
 Tiers are returned sorted by Amount descending (most expensive first).
 """
 
-import os
+import _compat
 
-_FILE = os.path.join(os.path.dirname(__file__), "Sponsors.txt")
+_FILE = _compat.bundled_path("Sponsors.txt")
 
 
 def load():

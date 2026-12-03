@@ -10,6 +10,7 @@ the world only through a Backend.
 import math
 import random
 
+import _compat
 import config as cfg
 import pixelart as art
 import highscores
@@ -101,12 +102,29 @@ DIFF_CELL_W, DIFF_CELL_H, DIFF_CELL_Y, DIFF_GAP = 34, 16, 39, 4
 BTN_MOUSE = (59, 79, 62, 16)
 BTN_TOUCH = (129, 79, 62, 16)
 BTN_TILT = (199, 79, 62, 16)
+AIM_RECTS = (BTN_MOUSE, BTN_TOUCH, BTN_TILT)
 BTN_ADV_ON = (78, 109, 72, 16)
 BTN_ADV_OFF = (170, 109, 72, 16)
 BTN_BACK = (128, 191, 64, 20)
 # FIRE selector: label -> FIRE_MODE value
 FIRE_OPTIONS = [("TAP", "click"), ("HOLD", "dwell"),
                 ("VOICE", "voice"), ("AUTO", "continuous")]
+# CONTROL selector: label -> MODE value, one per BTN_MOUSE/TOUCH/TILT slot.
+AIM_OPTIONS = [("MOUSE", "mouse"), ("TOUCH", "touch"), ("TILT", "tilt")]
+# Words that name the input device.  A backend may replace any of these with a
+# HINTS dict (the badge says "B" where the desktop says "click").
+HINTS = {
+    "title1": "Aim with the mouse, click to throw a carrot.",
+    "start": "CLICK TO START",
+    "again": "CLICK TO PLAY AGAIN",
+    "resume": "Tap anywhere or press SPACE to resume",
+    "quitmenu": "(Esc also opens the quit menu)",
+    "yes": "YES (Y)",
+    "no": "NO (N)",
+    "name": "Type your initials on the keyboard  -  ENTER also saves",
+    "help_more": "Click / puff for more  >",
+    "help_close": "Click / puff to CLOSE",
+}
 FIRE_BTN_Y, FIRE_BTN_W, FIRE_BTN_H, FIRE_BTN_GAP = 139, 60, 16, 5
 # RESOLUTION selector
 BTN_RES1 = (78, 169, 72, 16)
@@ -128,6 +146,12 @@ class Game:
         self._link_rect = None         # clickable TSSFAA.com link (set while drawn)
         self.sponsors = sponsors.load()
         self.scroll_t = 0.0            # ever-advancing clock for marquees/credits
+        # Per-platform wording / choices (see HINTS, AIM_OPTIONS, FIRE_OPTIONS).
+        self.hints = dict(HINTS)
+        self.hints.update(getattr(backend, "HINTS", {}))
+        self.aim_options = getattr(backend, "AIM_OPTIONS", AIM_OPTIONS)
+        self.fire_options = getattr(backend, "FIRE_OPTIONS", FIRE_OPTIONS)
+        self.show_resolution = getattr(backend, "SHOW_RESOLUTION", True)
         self.reset()
 
     # -- setup -------------------------------------------------------------
@@ -310,14 +334,11 @@ class Game:
         in an in-app WebView (it comes to the front).  On desktop/embedded a
         browser tab would open BEHIND the full-screen game, so show the in-game
         HELP screen instead -- it's always on top and needs no browser."""
-        import os
-        if "ANDROID_ARGUMENT" in os.environ:
+        if _compat.is_android():
             if cfg.HELP_URL:
                 self.be.open_url(cfg.HELP_URL)
             else:
-                p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                 "docs", "help.html")
-                self.be.open_help_file(p)
+                self.be.open_help_file(_compat.bundled_path("docs", "help.html"))
             return
         self.help_return_phase = self.phase    # title or pause -- return there
         self.help_page = 0
@@ -379,15 +400,15 @@ class Game:
         b = [(self._diff_cell(i), lambda i=i: cfg.set_difficulty(i + 1))
              for i in range(5)]
         b += [(self._fire_btn(i), lambda m=mode: self._set_fire(m))
-              for i, (_, mode) in enumerate(FIRE_OPTIONS)]
-        b += [(BTN_MOUSE, lambda: self._set_aim("mouse")),
-              (BTN_TOUCH, lambda: self._set_aim("touch")),
-              (BTN_TILT, lambda: self._set_aim("tilt")),
-              (BTN_ADV_ON, lambda: cfg.set_advanced_bunnies(True)),
-              (BTN_ADV_OFF, lambda: cfg.set_advanced_bunnies(False)),
-              (BTN_RES1, lambda: cfg.set_resolution(1)),
-              (BTN_RES2, lambda: cfg.set_resolution(2)),
-              (BTN_BACK, self._goto_title)]
+              for i, (_, mode) in enumerate(self.fire_options)]
+        b += [(rect, lambda m=mode: self._set_aim(m))
+              for rect, (_, mode) in zip(AIM_RECTS, self.aim_options)]
+        b += [(BTN_ADV_ON, lambda: cfg.set_advanced_bunnies(True)),
+              (BTN_ADV_OFF, lambda: cfg.set_advanced_bunnies(False))]
+        if self.show_resolution:
+            b += [(BTN_RES1, lambda: cfg.set_resolution(1)),
+                  (BTN_RES2, lambda: cfg.set_resolution(2))]
+        b += [(BTN_BACK, self._goto_title)]
         return b
 
     def _on_click(self, x, y):
@@ -821,11 +842,11 @@ class Game:
         cx = cfg.SCREEN_W // 2
         self.be.fill_rect_alpha(0, 0, cfg.SCREEN_W, cfg.SCREEN_H, (10, 14, 28), 150)
         self.be.text("PAUSED", cx, 60, (255, 255, 255), center=True, size=24, bold=True)
-        self.be.text("Tap anywhere or press SPACE to resume", cx, 96,
+        self.be.text(self.hints["resume"], cx, 96,
                      (225, 228, 235), center=True, size=9)
         self._rect_button(BTN_PHELP, "HELP", (60, 120, 180))
         self._rect_button(BTN_QUIT, "QUIT", MAGENTA)
-        self.be.text("(Esc also opens the quit menu)", cx, 150,
+        self.be.text(self.hints["quitmenu"], cx, 150,
                      (175, 180, 195), center=True, size=8)
 
     def _draw_confirm(self):
@@ -835,8 +856,8 @@ class Game:
                      center=True, size=20, bold=True)
         self.be.text("Return to the start screen?", cx, 90,
                      (228, 228, 235), center=True, size=10)
-        self._rect_button(BTN_YES, "YES (Y)", (70, 165, 95))
-        self._rect_button(BTN_NO, "NO (N)", MAGENTA)
+        self._rect_button(BTN_YES, self.hints["yes"], (70, 165, 95))
+        self._rect_button(BTN_NO, self.hints["no"], MAGENTA)
 
     @staticmethod
     def _diff_cell(i):
@@ -844,9 +865,8 @@ class Game:
         sx = (cfg.SCREEN_W - total) // 2
         return (sx + i * (DIFF_CELL_W + DIFF_GAP), DIFF_CELL_Y, DIFF_CELL_W, DIFF_CELL_H)
 
-    @staticmethod
-    def _fire_btn(i):
-        n = len(FIRE_OPTIONS)
+    def _fire_btn(self, i):
+        n = len(self.fire_options)
         total = n * FIRE_BTN_W + (n - 1) * FIRE_BTN_GAP
         sx = (cfg.SCREEN_W - total) // 2
         return (sx + i * (FIRE_BTN_W + FIRE_BTN_GAP), FIRE_BTN_Y, FIRE_BTN_W, FIRE_BTN_H)
@@ -869,9 +889,8 @@ class Game:
                      cx, 57, (255, 226, 96), center=True, size=8, bold=True)
 
         self.be.text("CONTROL  (aim)", cx, 69, MAGENTA, center=True, size=8, bold=True)
-        self._rect_button(BTN_MOUSE, "MOUSE", MAGENTA if cfg.MODE == "mouse" else off)
-        self._rect_button(BTN_TOUCH, "TOUCH", MAGENTA if cfg.MODE == "touch" else off)
-        self._rect_button(BTN_TILT, "TILT", MAGENTA if cfg.MODE == "tilt" else off)
+        for rect, (label, mode) in zip(AIM_RECTS, self.aim_options):
+            self._rect_button(rect, label, MAGENTA if cfg.MODE == mode else off)
 
         self.be.text("ADVANCED BUNNIES  (blue/purple + cloud power-ups)", cx, 99,
                      MAGENTA, center=True, size=8, bold=True)
@@ -880,14 +899,15 @@ class Game:
 
         self.be.text("FIRE  (how the carrot is thrown)", cx, 129,
                      MAGENTA, center=True, size=8, bold=True)
-        for i, (label, mode) in enumerate(FIRE_OPTIONS):
+        for i, (label, mode) in enumerate(self.fire_options):
             self._rect_button(self._fire_btn(i), label,
                               MAGENTA if cfg.FIRE_MODE == mode else off)
 
-        self.be.text("RESOLUTION  (restart to apply)", cx, 159,
-                     MAGENTA, center=True, size=8, bold=True)
-        self._rect_button(BTN_RES1, "320x240", MAGENTA if cfg.RES_SCALE == 1 else off)
-        self._rect_button(BTN_RES2, "640x480", MAGENTA if cfg.RES_SCALE == 2 else off)
+        if self.show_resolution:
+            self.be.text("RESOLUTION  (restart to apply)", cx, 159,
+                         MAGENTA, center=True, size=8, bold=True)
+            self._rect_button(BTN_RES1, "320x240", MAGENTA if cfg.RES_SCALE == 1 else off)
+            self._rect_button(BTN_RES2, "640x480", MAGENTA if cfg.RES_SCALE == 2 else off)
 
         self._rect_button(BTN_BACK, "BACK", (70, 165, 95))
 
@@ -901,11 +921,11 @@ class Game:
         self.be.text("BUNNY FEEDING", cx, 10, (255, 255, 255),
                      center=True, size=18, bold=True)
         self.be.text("FRENZY", cx, 30, (255, 226, 96), center=True, size=18, bold=True)
-        self._shadow_text("Aim with the mouse, click to throw a carrot.", cx, 58, size=9)
+        self._shadow_text(self.hints["title1"], cx, 58, size=9)
         self._shadow_text("Feed the bunnies before they escape!", cx, 70, size=9)
         if cfg.ASSISTIVE_MODE:
             self._shadow_text("ASSIST MODE ON", cx, 86, size=9, color=(150, 240, 170))
-        self._button("CLICK TO START", cx, 98)
+        self._button(self.hints["start"], cx, 98)
         self._rect_button(BTN_SETTINGS, "SETTINGS", (66, 86, 120))
         self._rect_button(BTN_CREDITS, "CREDITS", (120, 70, 110))
         self._rect_button(BTN_HELP, "HELP", (60, 120, 180))   # opens the how-to-play page
@@ -934,7 +954,7 @@ class Game:
         active = len(self.name_buf) > 0
         self._rect_button(BTN_SAVE, "SAVE SCORE" if active else "TYPE A NAME FIRST",
                           MAGENTA if active else (84, 90, 104))
-        self.be.text("Type your initials on the keyboard  -  ENTER also saves", cx,
+        self.be.text(self.hints["name"], cx,
                      126, (200, 204, 212), center=True, size=8)
         self._draw_credit(cx, 150)
 
@@ -954,7 +974,7 @@ class Game:
                               "PLEASE WAIT  %d" % int(math.ceil(self.gameover_lock)),
                               (70, 78, 96))
         else:
-            self._button("CLICK TO PLAY AGAIN", cx, 204)
+            self._button(self.hints["again"], cx, 204)
 
     def _draw_marquee(self, y, text, x0, x1):
         """A horizontal news-ticker line scrolling right-to-left within [x0,x1]."""
@@ -969,7 +989,6 @@ class Game:
         self.be.clip(None)
 
     def _draw_help(self):
-        import os
         self._panel(0, cfg.SCREEN_H)
         cx = cfg.SCREEN_W // 2
         page = max(0, min(self.help_page, len(HELP_PAGES) - 1))
@@ -979,8 +998,7 @@ class Game:
         # One screenshot per page (4:3), centred under the heading.
         iw, ih = 180, 135
         ix, iy = cx - iw // 2, 26
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "screenshots", img_name)
+        path = _compat.bundled_path("screenshots", img_name)
         self.be.image(path, ix, iy, iw, ih)     # ok if missing -- text still informs
 
         y = iy + ih + 9
@@ -990,7 +1008,7 @@ class Game:
         self.be.text("PAGE %d OF %d" % (page + 1, len(HELP_PAGES)), cx, 205,
                      (150, 170, 200), center=True, size=9, bold=True)
         last = page >= len(HELP_PAGES) - 1
-        hint = "Click / puff to CLOSE" if last else "Click / puff for more  >"
+        hint = self.hints["help_close"] if last else self.hints["help_more"]
         self.be.text(hint, cx, 221, (255, 226, 96), center=True, size=10, bold=True)
         self._rect_button(BTN_HELPX, "X", (200, 70, 70))
 
