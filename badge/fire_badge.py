@@ -10,7 +10,11 @@ unpowered cap must never stall the game.
 CapLink polls the cap's 8-byte report once per frame through the SipNPuff
 driver (SipNPuff/host/micropython/sipnpuff_badge.py, copied in at deploy).
 While the cap is absent it retries once a second, so a missing cap costs one
-NACK per second, not one per frame.  The backend turns its presses into
+NACK per second, not one per frame.  A cap that is there misses the odd read
+(measured 2026-12-03: about one in 80 polls, while the Pico is busy with its
+sensors, screen or log line), so it counts as lost only after LOST_AFTER
+failed reads in a row.  A missed read loses no press: the Pico keeps presses
+latched until a read completes.  The backend turns its presses into
 clicks: sip or puff = B, double puff = pause (and the picker keys during name
 entry).  Throwing therefore follows the FIRE setting like B does.
 """
@@ -23,6 +27,7 @@ SCL_PIN = 5
 FREQ = 100_000
 TIMEOUT_US = 50_000
 RETRY_MS = 1000
+LOST_AFTER = 8       # consecutive failed reads (~0.2 s at 40 fps) before the cap counts as lost
 
 
 def shared_i2c():
@@ -41,6 +46,7 @@ class CapLink:
         self.snp = None
         self.last = None             # latest report dict, None while absent
         self._next_try = 0
+        self._misses = 0             # consecutive failed reads while alive
         try:
             from sipnpuff_badge import SipNPuff
             self.snp = SipNPuff(shared_i2c(), addr)
@@ -60,10 +66,14 @@ class CapLink:
         r = self.snp.poll()
         if r is None:
             if self.last is not None:
+                self._misses += 1
+                if self._misses < LOST_AFTER:
+                    return None      # a missed read: no new presses this frame, still connected
                 print("[bff] cap lost (errors %d, frozen %d)" % (self.snp.errors, self.snp.frozen))
             self._next_try = time.ticks_add(now, RETRY_MS)
         elif self.last is None:
             print("[bff] cap found at 0x%02X" % self.addr)
+        self._misses = 0
         self.last = r
         return r
 
