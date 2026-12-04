@@ -41,24 +41,36 @@ def load():
     return tiers
 
 
+DONATE = "GET YOUR NAME IN THE NEXT VERSION - DONATE!"
+DONATE_WHERE = "TSSFAA.com"
+
+
+def _and_list(names):
+    """'A', 'A and B', 'A, B, and C'."""
+    if len(names) <= 2:
+        return " and ".join(names)
+    return ", ".join(names[:-1]) + ", and " + names[-1]
+
+
 def marquee_text(tiers):
     """A single looping line for the end-screen scroller."""
-    segs = ["%s: %s" % (t["tier"].upper(), ", ".join(t["names"])) for t in tiers]
+    segs = ["%s: %s" % (t["tier"].upper(), _and_list(t["names"])) for t in tiers]
+    donate = "%s  %s" % (DONATE, DONATE_WHERE)
     if not segs:
-        return "THANK YOU FOR PLAYING!  Support us at TSSFAA.com      "
-    return "THANK YOU TO OUR SPONSORS!   " + "       ".join(segs) + "       "
+        return "THANK YOU FOR PLAYING!       " + donate + "       "
+    return ("THANK YOU TO " + "       ".join(segs) + "       " + donate
+            + "       ")
 
 
 def credit_lines(tiers):
     """(kind, text) rows for the vertical credits scroll.
-    kind in {'title','tier','name','blank'} drives styling."""
+    kind in {'title','tier','name','donate','blank'} drives styling."""
     out = [("title", "THANK YOU"), ("blank", "")]
     for t in tiers:
         out.append(("tier", t["tier"].upper()))
         for n in t["names"]:
             out.append(("name", n))
         out.append(("blank", ""))
-    if not tiers:
-        out += [("name", "Add donors to Sponsors.txt"),
-                ("blank", ""), ("name", "Support us at TSSFAA.com")]
+    out += [("donate", "GET YOUR NAME IN"), ("donate", "THE NEXT VERSION -"),
+            ("donate", "DONATE!"), ("name", DONATE_WHERE)]
     return out

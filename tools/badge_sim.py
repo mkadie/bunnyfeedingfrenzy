@@ -238,6 +238,7 @@ def run_tour():
         print("shot", name, "phase", g.phase, "pointer", be.pointer())
 
     step(3)
+    assert config.DIFFICULTY == 1, config.DIFFICULTY     # badge default: Easy
     shot("01_title")
     step(1, hold=["BUTTON_B"])          # nearest button from START = start
     step(1)
@@ -305,6 +306,14 @@ def run_tour():
     config.TILT_INVERT_X = False
     config._load_settings()                 # a fresh launch reads it back
     assert config.TILT_INVERT_X is True
+    # credits page (dedication + donate line), then QUIT from the title
+    g._goto_credits(); step(150)
+    shot("11_credits")
+    g._goto_title(); step(1)
+    shot("12_title_quit")
+    be.set_pointer(G.BTN_TQUIT[0] + G.BTN_TQUIT[2] // 2, G.BTN_TQUIT[1] + G.BTN_TQUIT[3] // 2)
+    step(1, hold=["BUTTON_B"]); step(1)
+    assert g.quit_requested, g.phase
     print("tour ok, frames", frame[0])
 
 

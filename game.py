@@ -86,9 +86,10 @@ BTN_SAVE = (90, 98, 140, 22)     # on the ENTER_NAME overlay (inactive until typ
 # labelled row button, not a tiny corner "?" -- corners are hard to hit and sit
 # in the phone's edge-gesture zone.)
 BTN_START = (85, 98, 150, 18)
-BTN_SETTINGS = (10, 120, 95, 18)
-BTN_CREDITS = (113, 120, 94, 18)
-BTN_HELP = (215, 120, 95, 18)
+BTN_SETTINGS = (10, 120, 70, 18)
+BTN_CREDITS = (86, 120, 70, 18)
+BTN_HELP = (162, 120, 70, 18)
+BTN_TQUIT = (238, 120, 72, 18)       # QUIT on the title: leaves the game
 
 # Touch targets are small on a phone.  Two aids:
 #  * _tap() adds this much slop (logical px) on every side of a button.
@@ -387,6 +388,9 @@ class Game:
     def _goto_credits(self):
         self.phase = CREDITS
 
+    def _quit_from_title(self):
+        self.quit_requested = True       # the main loop exits (badge: back to the menu)
+
     def _goto_confirm_quit(self):
         self.phase = CONFIRM_QUIT
 
@@ -440,7 +444,8 @@ class Game:
             self._nearest([(BTN_START, self.start),
                            (BTN_SETTINGS, self._goto_config),
                            (BTN_CREDITS, self._goto_credits),
-                           (BTN_HELP, self._open_help)], x, y)
+                           (BTN_HELP, self._open_help),
+                           (BTN_TQUIT, self._quit_from_title)], x, y)
             return
         if self.phase == CREDITS:
             if self._tap(BTN_RETURN, x, y):
@@ -944,6 +949,7 @@ class Game:
         self._rect_button(BTN_SETTINGS, "SETTINGS", (66, 86, 120))
         self._rect_button(BTN_CREDITS, "CREDITS", (120, 70, 110))
         self._rect_button(BTN_HELP, "HELP", (60, 120, 180))   # opens the how-to-play page
+        self._rect_button(BTN_TQUIT, "QUIT", (160, 60, 60))
         # Slightly darken behind the credit so it stays legible over the bunny.
         self.be.fill_rect_alpha(0, 144, cfg.SCREEN_W, 68, (8, 10, 22), 120)
         self._draw_credit(cx, 150)
@@ -1047,6 +1053,8 @@ class Game:
                 self.be.text(txt, cx, y, MAGENTA, center=True, size=11, bold=True)
             elif kind == "name":
                 self.be.text(txt, cx, y, (235, 235, 240), center=True, size=10)
+            elif kind == "donate":
+                self.be.text(txt, cx, y, (255, 226, 96), center=True, size=11, bold=True)
         self.be.text("TSSFAA.com  -  Giving everyone a voice.",
                      cx, y0 + len(rows) * line_h + 24, (120, 200, 255),
                      center=True, size=9, bold=True)

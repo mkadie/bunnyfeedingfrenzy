@@ -1,7 +1,4 @@
 # Bunny Feeding Frenzy -- sponsors / donors
 # Format (one tier per line):  Amount, Tier, {name1, name2, ..., namen}
 # Listed most-expensive tier first on the credits + end screens.
-1000, Platinum, {The Doe Family, Jane Smith}
-500, Gold, {Alice Johnson, Bob Lee, Carol White}
-100, Silver, {Dan Brown, Erin Page, Frank Hall, Grace Kim}
-25, Bronze, {Henry A, Ivy B, Jack C, Kate D, Liam E, Mia F}
+0, My 3 Amazing Daughters, {Angel, Nova, Aryana}

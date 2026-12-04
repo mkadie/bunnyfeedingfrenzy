@@ -21,6 +21,7 @@ if _compat.IS_BADGE:
     RES_SCALE = 1
     SOUND = False            # the badge has no speaker
     FULLSCREEN = False
+    DIFFICULTY = 1           # Easy: aiming with buttons or tilt is harder than a mouse
 
 # Aim modes that are slower than a pointer and get the eased pace below.
 # "head" is the Sip-N-Puff cap's IMU pointing over I2C (badge only).
