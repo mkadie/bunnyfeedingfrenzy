@@ -54,6 +54,7 @@ class BadgewareBackend:
     AIM_OPTIONS = [("KEYS", "keys"), ("TILT", "tilt"), ("HEAD", "head")]
     FIRE_OPTIONS = [("B/PUFF", "button"), ("HOLD", "dwell"), ("AUTO", "continuous")]
     SHOW_RESOLUTION = False
+    SHOW_AIM_FLIP = True        # FLIP L/R, FLIP U/D on the settings screen
 
     def __init__(self, lores=False, vsync=True, show_fps=False):
         self.badge = badge          # noqa: F821 -- Badgeware builtin

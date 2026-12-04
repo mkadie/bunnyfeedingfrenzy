@@ -292,6 +292,19 @@ def run_tour():
     with open(os.path.join(_compat.BADGE_STATE_DIR, "bunny_settings.json")) as f:
         saved = json.load(f)
     assert saved["mode"] == "tilt", saved
+    # AIM FLIP row (badge only): toggle left/right, check it is saved and drawn
+    g._goto_config(); step(1)
+    assert not config.TILT_INVERT_X
+    be.set_pointer(G.BTN_RES1[0] + G.BTN_RES1[2] // 2, G.BTN_RES1[1] + G.BTN_RES1[3] // 2)
+    step(1, hold=["BUTTON_B"]); step(1)
+    assert config.TILT_INVERT_X and not config.TILT_INVERT_Y
+    shot("10_settings_flip")
+    with open(os.path.join(_compat.BADGE_STATE_DIR, "bunny_settings.json")) as f:
+        saved = json.load(f)
+    assert saved["tilt_invert_x"] is True and saved["tilt_invert_y"] is False, saved
+    config.TILT_INVERT_X = False
+    config._load_settings()                 # a fresh launch reads it back
+    assert config.TILT_INVERT_X is True
     print("tour ok, frames", frame[0])
 
 

@@ -152,6 +152,9 @@ class Game:
         self.aim_options = getattr(backend, "AIM_OPTIONS", AIM_OPTIONS)
         self.fire_options = getattr(backend, "FIRE_OPTIONS", FIRE_OPTIONS)
         self.show_resolution = getattr(backend, "SHOW_RESOLUTION", True)
+        # Aim-flip toggles share the resolution row, so only where that row is free.
+        self.show_aim_flip = (getattr(backend, "SHOW_AIM_FLIP", False)
+                              and not self.show_resolution)
         self.reset()
 
     # -- setup -------------------------------------------------------------
@@ -391,6 +394,10 @@ class Game:
         cfg.set_mode(mode)
         self.be.rebuild_aim_scheme()
 
+    def _flip_aim(self, axis):
+        cfg.toggle_tilt_invert(axis)
+        self.be.rebuild_aim_scheme()     # tilt reads the invert flags when built
+
     def _set_fire(self, mode):
         cfg.set_fire_mode(mode)
         self.be.rebuild_fire_scheme()
@@ -408,6 +415,9 @@ class Game:
         if self.show_resolution:
             b += [(BTN_RES1, lambda: cfg.set_resolution(1)),
                   (BTN_RES2, lambda: cfg.set_resolution(2))]
+        elif self.show_aim_flip:
+            b += [(BTN_RES1, lambda: self._flip_aim("x")),
+                  (BTN_RES2, lambda: self._flip_aim("y"))]
         b += [(BTN_BACK, self._goto_title)]
         return b
 
@@ -908,6 +918,11 @@ class Game:
                          MAGENTA, center=True, size=8, bold=True)
             self._rect_button(BTN_RES1, "320x240", MAGENTA if cfg.RES_SCALE == 1 else off)
             self._rect_button(BTN_RES2, "640x480", MAGENTA if cfg.RES_SCALE == 2 else off)
+        elif self.show_aim_flip:
+            self.be.text("AIM FLIP  (tilt & head; lit = flipped)", cx, 159,
+                         MAGENTA, center=True, size=8, bold=True)
+            self._rect_button(BTN_RES1, "FLIP L/R", MAGENTA if cfg.TILT_INVERT_X else off)
+            self._rect_button(BTN_RES2, "FLIP U/D", MAGENTA if cfg.TILT_INVERT_Y else off)
 
         self._rect_button(BTN_BACK, "BACK", (70, 165, 95))
 
