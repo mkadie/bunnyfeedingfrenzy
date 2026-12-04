@@ -11,7 +11,7 @@ try:
     print("apps:", os.listdir("/system/apps"))
 except Exception as e:
     print("apps: ?", e)
-from machine import I2C, Pin
+from machine import I2C, Pin  # after `import badgeware`: the Qw/ST port is live only then
 i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=100_000, timeout=50_000)
 print("i2c0 scan:", [hex(a) for a in i2c.scan()])
 try:

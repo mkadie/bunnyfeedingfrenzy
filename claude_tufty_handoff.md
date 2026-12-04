@@ -134,8 +134,15 @@ user. Ask for them in one batch, not one at a time.
    yesterday yolk ziplock. `badge.mode()` at the REPL = 2.
 3. **App:** `apps/bunny_feeding_frenzy` imports and runs from the REPL (import 1.2 s).
    Launcher test pending.
-5. **I2C0 (GP4/GP5) scan:** only `0x51` (RTC). No Multi-Sensor Stick plugged in, so
-   the IMU read failed with `OSError(5)`; the IMU check is still open.
+5. **I2C0 (GP4/GP5) scan:** with the Multi-Sensor Stick on the Qw/ST port:
+   `0x23 0x51 0x6a 0x76` (0x51 = RTC; 0x6A = LSM6DS3). A first scan made **before
+   `import badgeware`** saw only 0x51 -- the port comes up once badgeware is imported
+   (apps always run after that).
+6. **IMU:** firmware `lsm6ds3.LSM6DS3(i2c, mode=NORMAL_MODE_104HZ).get_readings()`
+   returns (ax, ay, az, gx, gy, gz) raw; ~16400 LSB/g (+-2 g). Stick held as it will
+   sit: level x~+800 y~0 z~+17200; left tilt y=+14800, right y=-14000, forward (nose
+   down) x=+14700. Y = roll, X = pitch; `aim_imu.STICK_SIGN_Y = -1` so left tilt moves
+   the crosshair left.
 7. **Frame rate (the real game, HIRES 320x240 + VSYNC):** title 29 fps (worst frame
    35 ms), play 43.9 fps (worst 23 ms); 6-7 MB heap free. The 20 fps gate passes;
    `lores=True` is not needed. (A first run reported 44 fps on the title too, but it

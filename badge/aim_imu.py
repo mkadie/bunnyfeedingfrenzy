@@ -12,10 +12,13 @@ Tilt aim for the badge, two sources:
 update() returns None while the source has no data (no stick, cap absent), and
 the backend falls back to the keys for that frame.
 
-UNVERIFIED until run on the badge: the stick's address (0x6A, from the
-firmware's lsm6ds3.py), its full-scale range (taken as +-2 g, 16384 LSB/g) and
-which accelerometer axes are roll / pitch once it sits on the cap brim.  Flip
-config.TILT_INVERT_X / _Y, or swap SWAP_AXES, after trying it.
+Measured on the badge 2026-12-03 (firmware bw-1.29.0, stick held as it will sit):
+address 0x6A on I2C0 (GP4/GP5; the port is live once `badgeware` is imported),
++-2 g at ~16400 LSB/g (1.04 g at rest).  Held level x~+800 y~0 z~+17200;
+left tilt y=+14800, right tilt y=-14000, forward (nose down) x=+14700.  So
+device Y is roll and X is pitch, as TiltAim assumes, but +Y is LEFT: the reader
+negates Y so tilting left moves the crosshair left.  Forward tilt moves it down.
+If the stick is mounted the other way round, flip STICK_SIGN_Y / STICK_SIGN_X.
 """
 
 import config
@@ -25,6 +28,8 @@ from fire_badge import shared_i2c
 G = 9.80665
 LSB_PER_G = 16384.0          # +-2 g full scale
 SWAP_AXES = False            # True: device X drives the crosshair horizontally
+STICK_SIGN_X = 1             # forward (nose down) = +X = crosshair down: as measured
+STICK_SIGN_Y = -1            # left tilt = +Y on the stick, so negate (measured)
 
 
 class _StickAccel:
@@ -49,7 +54,7 @@ class _StickAccel:
         k = G / LSB_PER_G
         if SWAP_AXES:
             ax, ay = ay, ax
-        return (ax * k, ay * k, az * k)
+        return (ax * k * STICK_SIGN_X, ay * k * STICK_SIGN_Y, az * k)
 
 
 class ImuTiltAim(TiltAim):
