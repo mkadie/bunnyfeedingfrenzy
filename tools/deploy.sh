@@ -33,7 +33,7 @@ for f in _compat.py config.py config_basic.py game.py entities.py highscores.py 
   cp "$HERE/$f" "$STAGE/"
 done
 for f in __init__.py backend_badge.py aim_keys.py aim_imu.py fire_badge.py \
-         pixelart.py sprite_index.py icon.png; do
+         pixelart.py sprite_index.py icon.png cap.json; do
   cp "$HERE/badge/$f" "$STAGE/"
 done
 cp "$HERE/badge/assets/sprites.png" "$STAGE/assets/"
