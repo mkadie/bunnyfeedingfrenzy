@@ -148,6 +148,9 @@ class _Badge:
         if m is None:
             return self._mode
         self._mode = m
+        # Like firmware bw-1.29.0: a mode change installs a NEW screen image.
+        w, h = (320, 240) if m & builtins.HIRES else (160, 120)
+        builtins.screen = image(w, h)
 
     def held(self, b=None):
         return b in self.now if b is not None else list(self.now)
@@ -164,7 +167,7 @@ class _Badge:
 def install():
     bd = _Badge()
     builtins.badge = bd
-    builtins.screen = image(320, 240)
+    builtins.screen = image(160, 120)       # firmware boots in LORES
     builtins.color = color
     builtins.rect = rect
     builtins.image = image

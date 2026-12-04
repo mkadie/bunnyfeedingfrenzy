@@ -119,6 +119,37 @@ Do these before writing port code, and record the results in this file.
 Physical actions (pressing buttons, replugging, tilting the cap) need the
 user. Ask for them in one batch, not one at a time.
 
+### Step 0 results (2026-12-03, measured on the badge)
+
+1. **Backup:** whole drive (1.7 MB, 193 files) copied to
+   `Badgeware_Tufty/backups/tufty-20261203-163016` (gitignored); `diff -rq` clean.
+2. **Firmware:** `MicroPython bw-1.29.0-gc, on 2026-09-23`, machine
+   `Pimoroni Tufty 2350 with RP2350`. `mpremote` connects, but the builtins (`badge`,
+   `screen`, `font`, ...) exist only after `import badgeware`; they never show in
+   `dir(builtins)` and are reached as bare names. `help('modules')` includes
+   `badgeware/*`, `picovector`, `lsm6ds3`, `qwstpad`, `pimoroni_i2c`, `st7789`, `ulab`.
+   Fonts: absolute ark awesome bacteria badgeware badgewaremax compass corset curse
+   desert fear futile holotype hungry ignore kobold lookout loser manticore match memo
+   more nope outflank saga salty sins smart teatime torch troll unfair vest winds
+   yesterday yolk ziplock. `badge.mode()` at the REPL = 2.
+3. **App:** `apps/bunny_feeding_frenzy` imports and runs from the REPL (import 1.2 s).
+   Launcher test pending.
+5. **I2C0 (GP4/GP5) scan:** only `0x51` (RTC). No Multi-Sensor Stick plugged in, so
+   the IMU read failed with `OSError(5)`; the IMU check is still open.
+7. **Frame rate (the real game, HIRES 320x240 + VSYNC):** title 29 fps (worst frame
+   35 ms), play 43.9 fps (worst 23 ms); 6-7 MB heap free. The 20 fps gate passes;
+   `lores=True` is not needed. (A first run reported 44 fps on the title too, but it
+   was drawing into the stale 160x120 screen -- see the note below.)
+
+**`badge.mode()` replaces the `screen` builtin** with a new image of the new size
+(measured: 160x120 before `badge.mode(HIRES|VSYNC)`, a different 320x240 object after).
+Code that keeps a reference to `screen` must take it after the mode change. The first
+build cached it before, drew 320x240 into the 160x120 image, and the badge showed a
+quarter of the title over noise. Fixed in `backend_badge.py`; `tools/badge_sim.py`
+now swaps the screen on `mode()` the same way. Also: `/system` is read-only over
+`mpremote` (disk mode is the way to install), `/state` is writable, and
+`screenshot.save('/state/x.bmp')` takes about 4 s (PNG much longer).
+
 ## 7. Port plan
 
 New files on the branch; existing game files change as little as possible.

@@ -57,7 +57,6 @@ class BadgewareBackend:
 
     def __init__(self, lores=False, vsync=True, show_fps=False):
         self.badge = badge          # noqa: F821 -- Badgeware builtin
-        self.screen = screen        # noqa: F821
         self._btn = {"BUTTON_A": BUTTON_A, "BUTTON_B": BUTTON_B,      # noqa: F821
                      "BUTTON_C": BUTTON_C, "BUTTON_UP": BUTTON_UP,    # noqa: F821
                      "BUTTON_DOWN": BUTTON_DOWN}                      # noqa: F821
@@ -65,6 +64,9 @@ class BadgewareBackend:
         if vsync:
             mode |= VSYNC                                             # noqa: F821
         self.badge.mode(mode)
+        # badge.mode() replaces the `screen` builtin with a new image of the new
+        # size (measured on firmware bw-1.29.0), so read it only after the switch.
+        self.screen = screen        # noqa: F821
         self.badge.default_clear = None      # the game paints every pixel
         self.W = config.SCREEN_W
         self.H = config.SCREEN_H
