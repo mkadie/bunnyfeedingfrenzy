@@ -153,6 +153,8 @@ class BadgewareBackend:
         dt = self._dt
         cap = self.cap.poll()          # None when no cap is answering
         cap_pressed = cap["pressed"] if cap else 0
+        if config.set_cap_connected(self.cap.alive):   # cap on: aim by head (unless changed)
+            self.rebuild_aim_scheme()
 
         if self._picker:
             self._poll_picker(events, cap_pressed, dt)

@@ -27,6 +27,13 @@ if _compat.IS_BADGE:
 # "head" is the Sip-N-Puff cap's IMU pointing over I2C (badge only).
 TILT_LIKE_MODES = ("tilt", "head")
 
+# Badge: the aim mode while the Sip-N-Puff cap is connected, kept apart from MODE
+# (the mode without it), so plugging the cap in aims by head unless the player picked
+# something else while it was connected.  MODE is always the mode in effect; the
+# badge backend calls set_cap_connected() as the cap comes and goes.
+MODE_CAP = "head"
+CAP_CONNECTED = False
+
 # --------------------------------------------------------------------------
 # Display / geometry (hardware-ish; rarely changed)
 # --------------------------------------------------------------------------
@@ -278,12 +285,13 @@ _SETTINGS_FILE = _compat.data_path("settings.json")
 
 def _load_settings():
     global DIFFICULTY, MODE, ADVANCED_BUNNIES, FIRE_MODE, RES_SCALE
-    global TILT_INVERT_X, TILT_INVERT_Y
+    global TILT_INVERT_X, TILT_INVERT_Y, MODE_CAP
     try:
         with open(_SETTINGS_FILE, "r") as f:
             s = _json.load(f)
         DIFFICULTY = max(1, min(5, int(s.get("difficulty", DIFFICULTY))))
         MODE = s.get("mode", MODE)
+        MODE_CAP = s.get("mode_cap", MODE_CAP)
         ADVANCED_BUNNIES = bool(s.get("advanced_bunnies", ADVANCED_BUNNIES))
         FIRE_MODE = s.get("fire_mode", FIRE_MODE)
         RES_SCALE = max(1, min(2, int(s.get("res_scale", RES_SCALE))))
@@ -296,7 +304,8 @@ def _load_settings():
 def save_settings():
     try:
         with open(_SETTINGS_FILE, "w") as f:
-            _json.dump({"difficulty": DIFFICULTY, "mode": MODE,
+            _json.dump({"difficulty": DIFFICULTY, "mode": _MODE_NO_CAP,
+                        "mode_cap": MODE_CAP,
                         "advanced_bunnies": ADVANCED_BUNNIES,
                         "fire_mode": FIRE_MODE, "res_scale": RES_SCALE,
                         "tilt_invert_x": TILT_INVERT_X,
@@ -320,9 +329,27 @@ def set_difficulty(d):
 
 
 def set_mode(m):
-    global MODE
+    """The player's aim choice: remembered for the cap-connected case or the other."""
+    global MODE, MODE_CAP, _MODE_NO_CAP
     MODE = m
+    if CAP_CONNECTED:
+        MODE_CAP = m
+    else:
+        _MODE_NO_CAP = m
     save_settings()
+
+
+def set_cap_connected(on):
+    """The cap came or went: put that case's aim mode in effect.  True if MODE changed."""
+    global CAP_CONNECTED, MODE
+    on = bool(on)
+    if on == CAP_CONNECTED:
+        return False
+    CAP_CONNECTED = on
+    new = MODE_CAP if on else _MODE_NO_CAP
+    changed = new != MODE
+    MODE = new
+    return changed
 
 
 def set_advanced_bunnies(on):
@@ -348,4 +375,5 @@ def toggle_tilt_invert(axis):
 
 
 _load_settings()
+_MODE_NO_CAP = MODE      # the saved "mode"; MODE switches to MODE_CAP while the cap is on
 apply_difficulty()
