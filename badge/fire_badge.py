@@ -41,7 +41,7 @@ def shared_i2c():
 class CapLink:
     SIP, PUFF, DOUBLE_SIP, DOUBLE_PUFF, SIP_HOLD, PUFF_HOLD = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
 
-    def __init__(self, addr=0x42):
+    def __init__(self, addr=None):   # None: the driver searches 0x64-0x67, then 0x42
         self.addr = addr
         self.snp = None
         self.last = None             # latest report dict, None while absent
@@ -72,7 +72,7 @@ class CapLink:
                 print("[bff] cap lost (errors %d, frozen %d)" % (self.snp.errors, self.snp.frozen))
             self._next_try = time.ticks_add(now, RETRY_MS)
         elif self.last is None:
-            print("[bff] cap found at 0x%02X" % self.addr)
+            print("[bff] cap found at 0x%02X" % self.snp.addr)
         self._misses = 0
         self.last = r
         return r
