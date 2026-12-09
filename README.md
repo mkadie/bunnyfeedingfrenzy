@@ -145,3 +145,8 @@ effects (ship short WAVs in place of the desktop numpy synthesis). The other
 ### Bunny states
 `EMERGING → HOPPING ⇄ REARING` and, when fed, `EATING → FLOATING → GONE`
 (or `HOPPING → GONE` with outcome `escaped` if it reaches the far edge).
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free for any noncommercial use; ask for
+commercial use. See [NOTICE.md](NOTICE.md).
