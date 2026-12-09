@@ -93,6 +93,12 @@ Try them on desktop by setting `FIRE_MODE` in `config_basic.py`. `voice` needs
 Tilt-to-aim (shared by the future RP2350 Stim and phone apps) plugs into this
 same seam.
 
+On the Tufty badge the game also takes Pimoroni's **Qw/ST Pad**: either direction pad
+(the D-pad, or X/B/Y/A by position) acts as the arrow buttons, **+ or − throws**, − held
+1.5 s recentres the tilt, and + and − held 1 s go HOME. With a pad and no Sip-N-Puff cap
+the aim defaults to TILT from the Multi-Sensor Stick (the keys aim when no stick
+answers). `python tools/pad_sim.py` checks this on a PC.
+
 ---
 
 ## Tuning

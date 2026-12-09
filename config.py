@@ -33,6 +33,10 @@ TILT_LIKE_MODES = ("tilt", "head")
 # badge backend calls set_cap_connected() as the cap comes and goes.
 MODE_CAP = "head"
 CAP_CONNECTED = False
+# Likewise with a Qw/ST Pad and no cap: the Multi-Sensor Stick tilts the aim (TILT falls
+# back to the keys when no stick answers).  set_pad_connected() switches it.
+MODE_PAD = "tilt"
+PAD_CONNECTED = False
 
 # --------------------------------------------------------------------------
 # Display / geometry (hardware-ish; rarely changed)
@@ -285,13 +289,14 @@ _SETTINGS_FILE = _compat.data_path("settings.json")
 
 def _load_settings():
     global DIFFICULTY, MODE, ADVANCED_BUNNIES, FIRE_MODE, RES_SCALE
-    global TILT_INVERT_X, TILT_INVERT_Y, MODE_CAP
+    global TILT_INVERT_X, TILT_INVERT_Y, MODE_CAP, MODE_PAD
     try:
         with open(_SETTINGS_FILE, "r") as f:
             s = _json.load(f)
         DIFFICULTY = max(1, min(5, int(s.get("difficulty", DIFFICULTY))))
         MODE = s.get("mode", MODE)
         MODE_CAP = s.get("mode_cap", MODE_CAP)
+        MODE_PAD = s.get("mode_pad", MODE_PAD)
         ADVANCED_BUNNIES = bool(s.get("advanced_bunnies", ADVANCED_BUNNIES))
         FIRE_MODE = s.get("fire_mode", FIRE_MODE)
         RES_SCALE = max(1, min(2, int(s.get("res_scale", RES_SCALE))))
@@ -305,7 +310,7 @@ def save_settings():
     try:
         with open(_SETTINGS_FILE, "w") as f:
             _json.dump({"difficulty": DIFFICULTY, "mode": _MODE_NO_CAP,
-                        "mode_cap": MODE_CAP,
+                        "mode_cap": MODE_CAP, "mode_pad": MODE_PAD,
                         "advanced_bunnies": ADVANCED_BUNNIES,
                         "fire_mode": FIRE_MODE, "res_scale": RES_SCALE,
                         "tilt_invert_x": TILT_INVERT_X,
@@ -329,27 +334,44 @@ def set_difficulty(d):
 
 
 def set_mode(m):
-    """The player's aim choice: remembered for the cap-connected case or the other."""
-    global MODE, MODE_CAP, _MODE_NO_CAP
+    """The player's aim choice: remembered for the case in effect (cap, pad, neither)."""
+    global MODE, MODE_CAP, MODE_PAD, _MODE_NO_CAP
     MODE = m
     if CAP_CONNECTED:
         MODE_CAP = m
+    elif PAD_CONNECTED:
+        MODE_PAD = m
     else:
         _MODE_NO_CAP = m
     save_settings()
 
 
+def _apply_input_mode():
+    global MODE
+    new = MODE_CAP if CAP_CONNECTED else MODE_PAD if PAD_CONNECTED else _MODE_NO_CAP
+    changed = new != MODE
+    MODE = new
+    return changed
+
+
 def set_cap_connected(on):
     """The cap came or went: put that case's aim mode in effect.  True if MODE changed."""
-    global CAP_CONNECTED, MODE
+    global CAP_CONNECTED
     on = bool(on)
     if on == CAP_CONNECTED:
         return False
     CAP_CONNECTED = on
-    new = MODE_CAP if on else _MODE_NO_CAP
-    changed = new != MODE
-    MODE = new
-    return changed
+    return _apply_input_mode()
+
+
+def set_pad_connected(on):
+    """A Qw/ST Pad came or went (the cap, if connected, still wins).  True if MODE changed."""
+    global PAD_CONNECTED
+    on = bool(on)
+    if on == PAD_CONNECTED:
+        return False
+    PAD_CONNECTED = on
+    return _apply_input_mode()
 
 
 def set_advanced_bunnies(on):

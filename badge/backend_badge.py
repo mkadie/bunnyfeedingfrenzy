@@ -13,6 +13,10 @@ Controls (handoff section 3):
   UP + DOWN together  recentre the aim (tilt / head: this pose is the centre)
   HOME                back to the launcher (handled by the firmware)
   Sip-N-Puff cap      sip or puff = B, double puff = pause (when connected)
+  Qw/ST Pad           either direction pad (D-pad, or X/B/Y/A by position) = the
+                      arrows (L+R pause, U+D recentre); + or - = B (throw);
+                      - held 1.5 s = recentre the tilt; + and - held 1 s = HOME.
+                      With a pad and no cap the aim defaults to TILT (the stick).
 Name entry is a letter picker: UP/DOWN change the letter, C adds a letter,
 A removes one, B saves.  On the cap: sip = next letter, puff = next slot,
 double sip = remove, double puff = save.
@@ -24,13 +28,21 @@ import config
 import input_schemes
 from aim_keys import KeyAim
 from aim_imu import ImuTiltAim, CapHeadAim
-from fire_badge import CapLink
+from fire_badge import CapLink, make_pad
 
 # badge, screen, color, rect, image, font, BUTTON_*, HIRES / LORES / VSYNC are
 # Badgeware builtins, used as bare names the way the stock apps do (MicroPython
 # resolves overridden builtins by name, not as attributes of `builtins`).
 
 _LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
+
+# Qw/ST Pad button -> badge button.  The face buttons are a second direction pad
+# read by position (X top, B bottom, Y left, A right).
+PAD_BUTTONS = {"U": "BUTTON_UP", "X": "BUTTON_UP", "D": "BUTTON_DOWN", "B": "BUTTON_DOWN",
+               "L": "BUTTON_A", "Y": "BUTTON_A", "R": "BUTTON_C", "A": "BUTTON_C",
+               "+": "BUTTON_B", "-": "BUTTON_B"}
+PAD_RECAL_MS = 1500     # - held alone: recentre
+PAD_HOME_MS = 1000      # + and - held together: HOME
 
 # Pixel ROM fonts to choose from for each requested text size (whatever the
 # installed firmware actually has; missing names are skipped).
@@ -99,6 +111,13 @@ class BadgewareBackend:
         self._rep_t = 0.0
         self._chord = False
         self.cap = CapLink()
+        self.pad = make_pad()
+        self._pad_now = set()        # badge buttons the pad holds this frame
+        self._pad_prev = set()
+        self._pad_block = None       # pad buttons held at launch: ignored until let go
+        self._minus_since = None
+        self._recal_done = False
+        self._chord_since = None
         self._keys = KeyAim(self.W, self.H, self.held)
         self._aim = None
         self._fire = None
@@ -141,10 +160,47 @@ class BadgewareBackend:
 
     # -- buttons -----------------------------------------------------------
     def held(self, button):
-        return self.badge.held(self._btn[button])
+        return self.badge.held(self._btn[button]) or button in self._pad_now
 
     def _pressed(self, button):
-        return self.badge.pressed(self._btn[button])
+        return self.badge.pressed(self._btn[button]) or \
+            (button in self._pad_now and button not in self._pad_prev)
+
+    def _poll_pad(self):
+        """Read the Qw/ST Pad once per frame: buttons, then the - and +- holds."""
+        self._pad_prev = self._pad_now
+        names = self.pad.poll() if self.pad is not None else None
+        if names is None:
+            self._pad_now = set()
+            self._pad_block = None
+            self._minus_since = self._chord_since = None
+            return
+        if self._pad_block is None:
+            self._pad_block = set(names)
+        self._pad_block &= names
+        live = names - self._pad_block
+        self._pad_now = set(PAD_BUTTONS[n] for n in live)
+        now = time.ticks_ms()
+        plus, minus = "+" in live, "-" in live
+        if plus and minus:
+            if self._chord_since is None:
+                self._chord_since = now
+            elif time.ticks_diff(now, self._chord_since) >= PAD_HOME_MS:
+                print("[bff] + and - held: HOME")
+                import machine
+                machine.reset()
+        else:
+            self._chord_since = None
+        if minus and not plus:
+            if self._minus_since is None:
+                self._minus_since = now
+            elif not self._recal_done and time.ticks_diff(now, self._minus_since) >= PAD_RECAL_MS:
+                print("[bff] - held: recentred")
+                self.recenter()
+                self._recal_done = True
+        else:
+            self._minus_since = None
+            self._recal_done = False
 
     # -- input -------------------------------------------------------------
     def poll(self):
@@ -153,7 +209,11 @@ class BadgewareBackend:
         dt = self._dt
         cap = self.cap.poll()          # None when no cap is answering
         cap_pressed = cap["pressed"] if cap else 0
-        if config.set_cap_connected(self.cap.alive):   # cap on: aim by head (unless changed)
+        self._poll_pad()
+        changed = config.set_cap_connected(self.cap.alive)   # cap on: aim by head (unless changed)
+        if config.set_pad_connected(self.pad is not None and self.pad.alive):   # pad on: by tilt
+            changed = True
+        if changed:
             self.rebuild_aim_scheme()
 
         if self._picker:

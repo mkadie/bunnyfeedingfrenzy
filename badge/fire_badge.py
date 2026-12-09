@@ -38,6 +38,17 @@ def shared_i2c():
     return _I2C
 
 
+def make_pad():
+    """The Qw/ST Pad driver (qwstpad_badge.py, copied in from Badgeware_Tufty/badge_apps/lib
+    at deploy) on the shared bus, or None without it."""
+    try:
+        from qwstpad_badge import Pad
+        return Pad(shared_i2c())
+    except Exception as e:           # noqa: BLE001
+        print("[bff] pad off: %s" % e)
+        return None
+
+
 class CapLink:
     SIP, PUFF, DOUBLE_SIP, DOUBLE_PUFF, SIP_HOLD, PUFF_HOLD = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
 

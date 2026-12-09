@@ -24,8 +24,10 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$STAGE" ] || STAGE=$(mktemp -d)/$APP
 
-# The cap driver lives in the SipNPuff repo (a sibling submodule in Badgeware_Tufty).
+# The cap driver lives in the SipNPuff repo (a sibling submodule in Badgeware_Tufty);
+# the Qw/ST Pad driver and the stick tilt maths in Badgeware_Tufty/badge_apps/lib.
 DRIVER=${SIPNPUFF_DRIVER:-$HERE/../SipNPuff/host/micropython/sipnpuff_badge.py}
+BADGE_LIB=${BADGE_LIB:-$HERE/../badge_apps/lib}
 
 rm -rf "$STAGE"; mkdir -p "$STAGE/assets" "$STAGE/screenshots"
 for f in _compat.py config.py config_basic.py game.py entities.py highscores.py \
@@ -40,6 +42,10 @@ cp "$HERE/badge/assets/sprites.png" "$STAGE/assets/"
 cp "$HERE"/badge/screenshots/*.png "$STAGE/screenshots/"
 if [ -f "$DRIVER" ]; then cp "$DRIVER" "$STAGE/"
 else echo "warning: no SipNPuff driver at $DRIVER -- the cap link will be off" >&2; fi
+for f in qwstpad_badge.py stick_tilt.py; do
+  if [ -f "$BADGE_LIB/$f" ]; then cp "$BADGE_LIB/$f" "$STAGE/"
+  else echo "warning: no $f in $BADGE_LIB -- the Qw/ST Pad / bay-mount tilt will be off" >&2; fi
+done
 echo "staged $(find "$STAGE" -type f | wc -l) files, $(du -sh "$STAGE" | cut -f1) in $STAGE"
 
 case "$MODE" in

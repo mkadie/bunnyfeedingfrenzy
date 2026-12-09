@@ -12,7 +12,12 @@ Tilt aim for the badge, two sources:
 update() returns None while the source has no data (no stick, cap absent), and
 the backend falls back to the keys for that frame.
 
-Measured on the badge 2026-12-03 (firmware bw-1.29.0, stick held as it will sit):
+The stick may lie flat on the brim or stand in the stick bay on the badge, face toward
+the eye.  stick_tilt.py (copied in from Badgeware_Tufty/badge_apps/lib at deploy) turns
+either into the flat-mount axes below, from the first reading's "up": TiltAim sees the
+same roll / pitch either way.
+
+Measured on the badge 2026-12-03 (firmware bw-1.29.0, stick held flat as it then sat):
 address 0x6A on I2C0 (GP4/GP5; the port is live once `badgeware` is imported),
 +-2 g at ~16400 LSB/g (1.04 g at rest).  Held level x~+800 y~0 z~+17200;
 left tilt y=+14800, right tilt y=-14000, forward (nose down) x=+14700.  So
@@ -33,10 +38,11 @@ STICK_SIGN_Y = -1            # left tilt = +Y on the stick, so negate (measured)
 
 
 class _StickAccel:
-    """plyer-style `.acceleration` (m/s^2) from the Multi-Sensor Stick."""
+    """plyer-style `.acceleration` (m/s^2) from the Multi-Sensor Stick, in flat-mount axes."""
 
     def __init__(self):
         self.imu = None
+        self._frame = None          # "up" from the first reading (stick_tilt.frame)
         try:
             from lsm6ds3 import LSM6DS3, NORMAL_MODE_104HZ
             self.imu = LSM6DS3(shared_i2c(), mode=NORMAL_MODE_104HZ)
@@ -54,7 +60,16 @@ class _StickAccel:
         k = G / LSB_PER_G
         if SWAP_AXES:
             ax, ay = ay, ax
-        return (ax * k * STICK_SIGN_X, ay * k * STICK_SIGN_Y, az * k)
+        try:
+            import stick_tilt
+        except ImportError:          # older deploy without it: flat mount as measured
+            return (ax * k * STICK_SIGN_X, ay * k * STICK_SIGN_Y, az * k)
+        g = (ax / LSB_PER_G, ay / LSB_PER_G, az / LSB_PER_G)
+        if self._frame is None:
+            self._frame = stick_tilt.frame(g)
+        roll, fwd, up = stick_tilt.project(g, self._frame)   # roll is already right-positive
+        # TiltAim: ay = roll (negated stick Y, as STICK_SIGN_Y did), ax = forward
+        return (fwd * G * STICK_SIGN_X, roll * G * -STICK_SIGN_Y, up * G)
 
 
 class ImuTiltAim(TiltAim):
