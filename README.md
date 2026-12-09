@@ -98,7 +98,11 @@ On the Tufty badge the game also takes Pimoroni's **Qw/ST Pad**: either directio
 1.5 s recentres the tilt (holding + and − together just throws; HOME is the badge's
 button or the title's QUIT). With a pad and no Sip-N-Puff cap
 the aim defaults to TILT from the Multi-Sensor Stick (the keys aim when no stick
-answers). `python tools/pad_sim.py` checks this on a PC.
+answers). On the menu screens (title, settings, pause, quit, help, credits, game over)
+the directions step a yellow frame between the buttons, + picks, and a short − goes back
+(on the title it leaves the game). AIM FLIP keeps one pair for TILT and one for the cap's
+HEAD, so a flip set for one never reverses the other. `python tools/pad_sim.py` checks
+this on a PC.
 
 ---
 

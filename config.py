@@ -126,6 +126,10 @@ TILT_DEADZONE = 0.6              # m/s^2 ignored around the rest orientation
 # is reversed.
 TILT_INVERT_X = False            # flip horizontal (left/right)
 TILT_INVERT_Y = False            # flip vertical (forward/back)
+# The cap's HEAD aim has its own pair, so flipping one source never reverses the other
+# (a flip set for the cap reversed the stick's TILT on the badge, 2026-12-08).
+HEAD_INVERT_X = False
+HEAD_INVERT_Y = False
 # Low-pass smoothing for the reticle (0..1): fraction of the way it moves toward
 # the raw target each frame.  Lower = smoother but laggier; 1.0 = no smoothing
 # (raw, jittery).  Tames accelerometer noise.
@@ -289,7 +293,7 @@ _SETTINGS_FILE = _compat.data_path("settings.json")
 
 def _load_settings():
     global DIFFICULTY, MODE, ADVANCED_BUNNIES, FIRE_MODE, RES_SCALE
-    global TILT_INVERT_X, TILT_INVERT_Y, MODE_CAP, MODE_PAD
+    global TILT_INVERT_X, TILT_INVERT_Y, HEAD_INVERT_X, HEAD_INVERT_Y, MODE_CAP, MODE_PAD
     try:
         with open(_SETTINGS_FILE, "r") as f:
             s = _json.load(f)
@@ -302,6 +306,9 @@ def _load_settings():
         RES_SCALE = max(1, min(2, int(s.get("res_scale", RES_SCALE))))
         TILT_INVERT_X = bool(s.get("tilt_invert_x", TILT_INVERT_X))
         TILT_INVERT_Y = bool(s.get("tilt_invert_y", TILT_INVERT_Y))
+        # older files had one pair for both: the head keeps it until it is set apart
+        HEAD_INVERT_X = bool(s.get("head_invert_x", TILT_INVERT_X))
+        HEAD_INVERT_Y = bool(s.get("head_invert_y", TILT_INVERT_Y))
     except Exception:
         pass
 
@@ -314,7 +321,9 @@ def save_settings():
                         "advanced_bunnies": ADVANCED_BUNNIES,
                         "fire_mode": FIRE_MODE, "res_scale": RES_SCALE,
                         "tilt_invert_x": TILT_INVERT_X,
-                        "tilt_invert_y": TILT_INVERT_Y}, f)
+                        "tilt_invert_y": TILT_INVERT_Y,
+                        "head_invert_x": HEAD_INVERT_X,
+                        "head_invert_y": HEAD_INVERT_Y}, f)
     except Exception:
         pass
 
@@ -386,10 +395,22 @@ def set_fire_mode(m):
     save_settings()
 
 
+def aim_invert():
+    """(flip x, flip y) of the aim in use: the HEAD pair in head mode, else the TILT pair."""
+    if MODE == "head":
+        return (HEAD_INVERT_X, HEAD_INVERT_Y)
+    return (TILT_INVERT_X, TILT_INVERT_Y)
+
+
 def toggle_tilt_invert(axis):
-    """Flip the tilt/head aim on one axis ("x" = left/right, "y" = up/down), saved."""
-    global TILT_INVERT_X, TILT_INVERT_Y
-    if axis == "x":
+    """Flip the aim in use (head, or tilt) on one axis ("x" = left/right, "y" = up/down), saved."""
+    global TILT_INVERT_X, TILT_INVERT_Y, HEAD_INVERT_X, HEAD_INVERT_Y
+    if MODE == "head":
+        if axis == "x":
+            HEAD_INVERT_X = not HEAD_INVERT_X
+        else:
+            HEAD_INVERT_Y = not HEAD_INVERT_Y
+    elif axis == "x":
         TILT_INVERT_X = not TILT_INVERT_X
     else:
         TILT_INVERT_Y = not TILT_INVERT_Y

@@ -111,8 +111,8 @@ class CapHeadAim:
         r = self.cap.last
         if r is None or not r["xy_valid"] or r["relative"]:
             return None
-        sx = -1.0 if config.TILT_INVERT_X else 1.0      # settings: AIM FLIP
-        sy = -1.0 if config.TILT_INVERT_Y else 1.0
+        sx = -1.0 if config.HEAD_INVERT_X else 1.0      # settings: AIM FLIP (head pair)
+        sy = -1.0 if config.HEAD_INVERT_Y else 1.0
         tx = self.cx + sx * r["x"] * (self.w / 2.0) / 32767.0
         ty = self.cy + sy * r["y"] * (self.h / 2.0) / 32767.0
         self.x += (tx - self.x) * self.smooth

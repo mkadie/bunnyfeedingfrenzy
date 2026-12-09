@@ -63,6 +63,18 @@ class BadgewareBackend:
         "help_more": "B / puff for more  >",
         "help_close": "B / puff to CLOSE",
     }
+    # Words while a Qw/ST Pad is plugged in (live_hints).  + clicks and throws; on the
+    # menu screens a short - goes back (on the title: back to the badge menu).
+    PAD_HINTS = {
+        "title1": "Tilt aims, + or - throws a carrot.",
+        "start": "B OR + TO START",
+        "again": "B OR + TO PLAY AGAIN",
+        "resume": "B or + resumes,  - quits",
+        "quitmenu": "(- on the title goes back to the badge menu)",
+        "name": "UP/DOWN letter  R next  L back  + save",
+        "help_more": "+ for more  >",
+        "help_close": "+ to CLOSE",
+    }
     AIM_OPTIONS = [("KEYS", "keys"), ("TILT", "tilt"), ("HEAD", "head")]
     FIRE_OPTIONS = [("B/PUFF", "button"), ("HOLD", "dwell"), ("AUTO", "continuous")]
     SHOW_RESOLUTION = False
@@ -116,7 +128,11 @@ class BadgewareBackend:
         self._pad_prev = set()
         self._pad_block = None       # pad buttons held at launch: ignored until let go
         self._minus_since = None
+        self._minus_menu = False     # that - went down on a menu screen
         self._recal_done = False
+        self._menu = None            # the game: menu_key() / menu_targets() (set_menu_source)
+        self._menu_key = None
+        self._menu_on = False
         self._keys = KeyAim(self.W, self.H, self.held)
         self._aim = None
         self._fire = None
@@ -165,8 +181,59 @@ class BadgewareBackend:
         return self.badge.pressed(self._btn[button]) or \
             (button in self._pad_now and button not in self._pad_prev)
 
-    def _poll_pad(self):
-        """Read the Qw/ST Pad once per frame: buttons, then the - hold (recentre)."""
+    def set_menu_source(self, game):
+        """The game tells which menu screen shows and where its buttons are."""
+        self._menu = game
+
+    def live_hints(self):
+        """PAD_HINTS while a pad is plugged in (the game re-reads its words when this changes)."""
+        return self.PAD_HINTS if self._pad_alive() else None
+
+    def menu_focus(self):
+        """The pointer while the pad steps through a menu (the game frames that button)."""
+        return self._mouse if self._menu_on else None
+
+    def _pad_alive(self):
+        return self.pad is not None and self.pad.alive
+
+    def _menu_nav(self):
+        """True on a menu screen with a pad and no cap: the directions step between the
+        buttons and tilt rests.  A newly opened screen (or a pad plugged in on one) puts the
+        pointer on its first button."""
+        if self._menu is None or self._picker:
+            return False
+        key = self._menu.menu_key()
+        on = key is not None and self._pad_alive() and not self.cap.alive
+        if on and (key != self._menu_key or not self._menu_on):
+            pts = self._menu.menu_targets()
+            if pts:
+                self._mouse = pts[0]
+        self._menu_key, self._menu_on = key, on
+        return on
+
+    def _menu_step(self, dx, dy):
+        """Pointer to the next menu button in direction (dx, dy): up/down go to the nearest
+        row that way (then the button most in line), left/right stay in the row if they can."""
+        x0, y0 = self._mouse
+        cands = []
+        for (x, y) in self._menu.menu_targets():
+            ax, ay = x - x0, y - y0
+            along = ax * dx + ay * dy
+            if along > 2:
+                cands.append((along, abs(ay) if dx else abs(ax), (x, y)))
+        if not cands:
+            return
+        if dx:
+            row = [c for c in cands if c[1] <= 8]
+            pick = min(row or cands, key=lambda c: c[0] + 2 * c[1])
+        else:
+            near = min(c[0] for c in cands)
+            pick = min([c for c in cands if c[0] <= near + 6], key=lambda c: c[1])
+        self._mouse = pick[2]
+
+    def _poll_pad(self, menu=False, events=None):
+        """Read the Qw/ST Pad once per frame: buttons, then the - hold (recentre).  On a menu
+        screen - is no click: let go quickly, it goes back (an "escape")."""
         self._pad_prev = self._pad_now
         names = self.pad.poll() if self.pad is not None else None
         if names is None:
@@ -178,17 +245,21 @@ class BadgewareBackend:
             self._pad_block = set(names)
         self._pad_block &= names
         live = names - self._pad_block
-        self._pad_now = set(PAD_BUTTONS[n] for n in live)
+        self._pad_now = set(PAD_BUTTONS[n] for n in live if not (menu and n == "-"))
         now = time.ticks_ms()
         plus, minus = "+" in live, "-" in live
         if minus and not plus:
             if self._minus_since is None:
                 self._minus_since = now
+                self._minus_menu = menu
             elif not self._recal_done and time.ticks_diff(now, self._minus_since) >= PAD_RECAL_MS:
                 print("[bff] - held: recentred")
                 self.recenter()
                 self._recal_done = True
         else:
+            if (not minus and self._minus_since is not None and not self._recal_done
+                    and self._minus_menu and menu and events is not None):
+                events.append(("escape",))
             self._minus_since = None
             self._recal_done = False
 
@@ -199,7 +270,8 @@ class BadgewareBackend:
         dt = self._dt
         cap = self.cap.poll()          # None when no cap is answering
         cap_pressed = cap["pressed"] if cap else 0
-        self._poll_pad()
+        menu = self._menu_nav()
+        self._poll_pad(menu, events)
         changed = config.set_cap_connected(self.cap.alive)   # cap on: aim by head (unless changed)
         if config.set_pad_connected(self.pad is not None and self.pad.alive):   # pad on: by tilt
             changed = True
@@ -234,10 +306,17 @@ class BadgewareBackend:
             events.append(ev)
             scheme_events.append(ev)
 
-        # Aim: the chosen scheme, or the keys while it has no data (no stick,
-        # cap absent) and while a chord is held.
+        # Aim: on a menu screen with the pad, the directions step between buttons;
+        # else the chosen scheme, or the keys while it has no data (no stick, cap
+        # absent) and while a chord is held.
         pos = None
-        if self._aim is not self._keys and not self._chord:
+        if menu:
+            for name, d in (("BUTTON_UP", (0, -1)), ("BUTTON_DOWN", (0, 1)),
+                            ("BUTTON_A", (-1, 0)), ("BUTTON_C", (1, 0))):
+                if self._pressed(name):
+                    self._menu_step(*d)
+            pos = self._mouse
+        elif self._aim is not self._keys and not self._chord:
             pos = self._aim.update(dt, self._mouse)
         if pos is None:
             pos = self._keys.update(dt, self._mouse, frozen=self._chord)

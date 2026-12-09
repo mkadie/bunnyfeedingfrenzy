@@ -89,6 +89,80 @@ def main():
     assert not resets, "+ and - held must not reset the game"
     pad.held = None
     print("pad sim ok: mode %s, pointer %s, no reset on + and -" % (config.MODE, be.pointer()))
+    menus(be, pad, config)
+
+
+def menus(be, pad, config):
+    """The game's own screens with the pad: directions step between buttons, + clicks,
+    a short - goes back (on the title: out of the game), and the words say +."""
+    import backend_badge
+    import game as G
+    pad.down = set()
+    g = G.Game(be)
+
+    def run(n=1, down=None):
+        for _ in range(n):
+            if down is not None:
+                pad.down = set(down)
+            sim._Clock.ms += 33
+            dt = be.tick()
+            g.update(dt, be.poll())
+            g.draw()
+            be.present()
+
+    def tap(*keys):
+        run(1, down=set(keys))
+        run(1, down=())
+
+    def shot(name):                     # tools/sim_out/pad_*.png, to look at the words
+        import builtins
+        builtins.screen.im.convert("RGB").save(os.path.join(sim.OUT, "pad_" + name + ".png"))
+
+    c = G._centre
+    run(3, down=())
+    assert g.phase == G.TITLE and be.pointer() == c(G.BTN_START), be.pointer()
+    assert g.hints["start"] == be.PAD_HINTS["start"], g.hints["start"]
+    shot("title")
+    tap("R")
+    assert be.pointer() == c(G.BTN_HELP), be.pointer()
+    tap("Y"); tap("L")                                  # face Y = left, then the d-pad
+    assert be.pointer() == c(G.BTN_SETTINGS), be.pointer()
+    tap("+")
+    run(1)
+    assert g.phase == G.CONFIG and be.pointer() == c(G.BTN_BACK), (g.phase, be.pointer())
+    tap("U")
+    assert be.pointer() == c(G.BTN_RES1), be.pointer()  # FLIP L/R
+    shot("settings")
+    assert config.MODE == "tilt" and not config.TILT_INVERT_X
+    head_x = config.HEAD_INVERT_X
+    tap("+")
+    assert config.TILT_INVERT_X and config.HEAD_INVERT_X == head_x   # the tilt pair only
+    tap("+")
+    assert not config.TILT_INVERT_X
+    run(int(backend_badge.PAD_RECAL_MS / 33) + 3, down={"-"})    # held: recentre, not back
+    run(1, down=())
+    assert g.phase == G.CONFIG, g.phase
+    tap("-")
+    run(1)
+    assert g.phase == G.TITLE and be.pointer() == c(G.BTN_START), (g.phase, be.pointer())
+    tap("+")
+    assert g.phase == G.PLAYING, g.phase
+    tap("L", "R")                                       # pause chord
+    run(1)
+    assert g.phase == G.PAUSED and be.pointer() == (160, 60), (g.phase, be.pointer())
+    assert g.hints["resume"] == be.PAD_HINTS["resume"]
+    shot("pause")
+    tap("-")
+    run(1)
+    assert g.phase == G.CONFIRM_QUIT and be.pointer() == c(G.BTN_YES), (g.phase, be.pointer())
+    tap("+")
+    run(1)
+    assert g.phase == G.TITLE, g.phase
+    assert not g.quit_requested
+    tap("-")
+    assert g.quit_requested, "- on the title leaves the game"
+    pad.held = None
+    print("pad menus ok: title, settings, flip, pause, quit")
 
 
 if __name__ == "__main__":

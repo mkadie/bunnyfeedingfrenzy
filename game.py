@@ -135,6 +135,10 @@ SLEEP_CLOUD = (16, 22, 46, 26)
 RAIN_CLOUD = (320 - 16 - 46, 22, 46, 26)
 
 
+def _centre(r):
+    return (r[0] + r[2] // 2, r[1] + r[3] // 2)
+
+
 class Game:
     def __init__(self, backend):
         self.be = backend
@@ -150,6 +154,10 @@ class Game:
         # Per-platform wording / choices (see HINTS, AIM_OPTIONS, FIRE_OPTIONS).
         self.hints = dict(HINTS)
         self.hints.update(getattr(backend, "HINTS", {}))
+        self._base_hints = self.hints
+        self._hint_extra = None        # backend.live_hints(): words for a plugged-in pad
+        if hasattr(backend, "set_menu_source"):
+            backend.set_menu_source(self)   # the badge steps a pad between menu buttons
         self.aim_options = getattr(backend, "AIM_OPTIONS", AIM_OPTIONS)
         self.fire_options = getattr(backend, "FIRE_OPTIONS", FIRE_OPTIONS)
         self.show_resolution = getattr(backend, "SHOW_RESOLUTION", True)
@@ -676,8 +684,68 @@ class Game:
             self.flash = 0.25
 
     # -- rendering ---------------------------------------------------------
+    # -- menu buttons for a direction pad (the badge backend asks) ------------
+    def menu_key(self):
+        """The menu screen showing (its phase), or None while playing or typing a name."""
+        if self.phase in (TITLE, CONFIG, PAUSED, CONFIRM_QUIT, CREDITS, HELP, GAMEOVER):
+            return self.phase
+        return None
+
+    def menu_targets(self):
+        """(x, y) points a direction pad steps between on this screen; the first is
+        where the pointer lands when the screen opens.  A click there does what the
+        button does (the screens pick the nearest button)."""
+        p = self.phase
+        if p == PAUSED:       # above the buttons, out of their reach: a click resumes
+            return [(cfg.SCREEN_W // 2, 60)] + [_centre(r) for r in self._menu_rects()]
+        if p == HELP:         # anywhere but the X turns the page; the X closes
+            return [(cfg.SCREEN_W // 2, cfg.SCREEN_H // 2)] + [_centre(r) for r in self._menu_rects()]
+        return [_centre(r) for r in self._menu_rects()]
+
+    def _menu_rects(self):
+        p = self.phase
+        if p == TITLE:
+            return [BTN_START, BTN_SETTINGS, BTN_CREDITS, BTN_HELP, BTN_TQUIT]
+        if p == CONFIG:
+            return [BTN_BACK] + [r for r, _ in self._config_buttons() if r != BTN_BACK]
+        if p == PAUSED:
+            return [BTN_PHELP, BTN_QUIT]
+        if p == CONFIRM_QUIT:
+            return [BTN_YES, BTN_NO]
+        if p == CREDITS:
+            return [BTN_RETURN]
+        if p == HELP:
+            return [BTN_HELPX]
+        if p == GAMEOVER:
+            return [(cfg.SCREEN_W // 2 - 75, 204, 150, 18)]
+        return []
+
+    def _draw_menu_focus(self):
+        """A frame round the button the pad has picked (the crosshair is easy to miss)."""
+        focus = getattr(self.be, "menu_focus", None)
+        pt = focus() if focus is not None else None
+        if pt is None:
+            return
+        for r in self._menu_rects():
+            if _centre(r) == pt:
+                x, y, w, h = r
+                c = (255, 226, 96)
+                self.be.fill_rect(x - 3, y - 3, w + 6, 2, c)
+                self.be.fill_rect(x - 3, y + h + 1, w + 6, 2, c)
+                self.be.fill_rect(x - 3, y - 3, 2, h + 6, c)
+                self.be.fill_rect(x + w + 1, y - 3, 2, h + 6, c)
+                return
+
     def draw(self):
         self._link_rect = None        # re-set each frame only while the credit shows
+        live = getattr(self.be, "live_hints", None)
+        if live is not None:
+            extra = live()
+            if extra is not self._hint_extra:
+                self._hint_extra = extra
+                self.hints = dict(self._base_hints)
+                if extra:
+                    self.hints.update(extra)
         self._draw_background()
         for bush in self.bushes:
             self.be.blit(art.BUSH, bush.x, bush.y)
@@ -737,6 +805,7 @@ class Game:
                 self.be.fill_rect_alpha(0, 0, cfg.SCREEN_W, cfg.SCREEN_H,
                                         (150, 60, 200), 150)
 
+        self._draw_menu_focus()
         # Crosshair last, on top, with a dwell/voice charge ring when relevant.
         px, py = self.be.pointer()
         if self.phase == PLAYING:
@@ -924,10 +993,11 @@ class Game:
             self._rect_button(BTN_RES1, "320x240", MAGENTA if cfg.RES_SCALE == 1 else off)
             self._rect_button(BTN_RES2, "640x480", MAGENTA if cfg.RES_SCALE == 2 else off)
         elif self.show_aim_flip:
-            self.be.text("AIM FLIP  (tilt & head; lit = flipped)", cx, 159,
-                         MAGENTA, center=True, size=8, bold=True)
-            self._rect_button(BTN_RES1, "FLIP L/R", MAGENTA if cfg.TILT_INVERT_X else off)
-            self._rect_button(BTN_RES2, "FLIP U/D", MAGENTA if cfg.TILT_INVERT_Y else off)
+            fx, fy = cfg.aim_invert()
+            self.be.text("AIM FLIP  (%s aim; lit = flipped)" % ("head" if cfg.MODE == "head" else "tilt"),
+                         cx, 159, MAGENTA, center=True, size=8, bold=True)
+            self._rect_button(BTN_RES1, "FLIP L/R", MAGENTA if fx else off)
+            self._rect_button(BTN_RES2, "FLIP U/D", MAGENTA if fy else off)
 
         self._rect_button(BTN_BACK, "BACK", (70, 165, 95))
 
