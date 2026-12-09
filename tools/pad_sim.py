@@ -2,7 +2,7 @@
 The Qw/ST Pad path of the badge backend, on a PC: badge_sim's fake builtins plus a
 fake pad, scripted.  Checks the button mapping, the launch-press block, the aim
 profile (pad -> TILT, falling back to the keys without a stick), - held = recentre,
-L+R = pause, and + and - held = HOME.
+L+R = pause, and + and - held together only throw (no reset).
 
     python tools/pad_sim.py
 """
@@ -85,10 +85,10 @@ def main():
     assert be.pointer() == centre and x1 != centre, (x1, be.pointer())
     frames(1, down=())
     assert not resets
-    frames(int(backend_badge.PAD_HOME_MS / 33) + 3, down={"+", "-"})
-    assert resets, "+ and - held should go HOME"
+    frames(int(3000 / 33), down={"+", "-"})            # both throws held 3 s: no reset
+    assert not resets, "+ and - held must not reset the game"
     pad.held = None
-    print("pad sim ok: mode %s, pointer %s, HOME at %d ms" % (config.MODE, be.pointer(), resets[0]))
+    print("pad sim ok: mode %s, pointer %s, no reset on + and -" % (config.MODE, be.pointer()))
 
 
 if __name__ == "__main__":

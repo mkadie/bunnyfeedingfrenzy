@@ -42,7 +42,7 @@ PAD_BUTTONS = {"U": "BUTTON_UP", "X": "BUTTON_UP", "D": "BUTTON_DOWN", "B": "BUT
                "L": "BUTTON_A", "Y": "BUTTON_A", "R": "BUTTON_C", "A": "BUTTON_C",
                "+": "BUTTON_B", "-": "BUTTON_B"}
 PAD_RECAL_MS = 1500     # - held alone: recentre
-PAD_HOME_MS = 1000      # + and - held together: HOME
+# + and - are both throws here, so holding both is no HOME chord (it reset mid-game).
 
 # Pixel ROM fonts to choose from for each requested text size (whatever the
 # installed firmware actually has; missing names are skipped).
@@ -117,7 +117,6 @@ class BadgewareBackend:
         self._pad_block = None       # pad buttons held at launch: ignored until let go
         self._minus_since = None
         self._recal_done = False
-        self._chord_since = None
         self._keys = KeyAim(self.W, self.H, self.held)
         self._aim = None
         self._fire = None
@@ -167,13 +166,13 @@ class BadgewareBackend:
             (button in self._pad_now and button not in self._pad_prev)
 
     def _poll_pad(self):
-        """Read the Qw/ST Pad once per frame: buttons, then the - and +- holds."""
+        """Read the Qw/ST Pad once per frame: buttons, then the - hold (recentre)."""
         self._pad_prev = self._pad_now
         names = self.pad.poll() if self.pad is not None else None
         if names is None:
             self._pad_now = set()
             self._pad_block = None
-            self._minus_since = self._chord_since = None
+            self._minus_since = None
             return
         if self._pad_block is None:
             self._pad_block = set(names)
@@ -182,15 +181,6 @@ class BadgewareBackend:
         self._pad_now = set(PAD_BUTTONS[n] for n in live)
         now = time.ticks_ms()
         plus, minus = "+" in live, "-" in live
-        if plus and minus:
-            if self._chord_since is None:
-                self._chord_since = now
-            elif time.ticks_diff(now, self._chord_since) >= PAD_HOME_MS:
-                print("[bff] + and - held: HOME")
-                import machine
-                machine.reset()
-        else:
-            self._chord_since = None
         if minus and not plus:
             if self._minus_since is None:
                 self._minus_since = now
