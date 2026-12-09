@@ -22,6 +22,7 @@ if _compat.IS_BADGE:
     SOUND = False            # the badge has no speaker
     FULLSCREEN = False
     DIFFICULTY = 1           # Easy: aiming with buttons or tilt is harder than a mouse
+    ADVANCED_BUNNIES = True  # blue/purple bunnies + cloud power-ups (owner, 2026-12-08)
 
 # Aim modes that are slower than a pointer and get the eased pace below.
 # "head" is the Sip-N-Puff cap's IMU pointing over I2C (badge only).
@@ -289,6 +290,7 @@ import json as _json   # noqa: E402
 # app's private storage); otherwise sit next to the source on desktop.
 # (on the badge: /state/bunny_settings.json -- see _compat.data_path)
 _SETTINGS_FILE = _compat.data_path("settings.json")
+_SETTINGS_V = 2      # 2: the badge's advanced-bunnies default changed to on
 
 
 def _load_settings():
@@ -301,7 +303,9 @@ def _load_settings():
         MODE = s.get("mode", MODE)
         MODE_CAP = s.get("mode_cap", MODE_CAP)
         MODE_PAD = s.get("mode_pad", MODE_PAD)
-        ADVANCED_BUNNIES = bool(s.get("advanced_bunnies", ADVANCED_BUNNIES))
+        # Settings saved before v2 on the badge get the new default (advanced on) once.
+        if int(s.get("v", 1)) >= _SETTINGS_V or not _compat.IS_BADGE:
+            ADVANCED_BUNNIES = bool(s.get("advanced_bunnies", ADVANCED_BUNNIES))
         FIRE_MODE = s.get("fire_mode", FIRE_MODE)
         RES_SCALE = max(1, min(2, int(s.get("res_scale", RES_SCALE))))
         TILT_INVERT_X = bool(s.get("tilt_invert_x", TILT_INVERT_X))
@@ -316,7 +320,7 @@ def _load_settings():
 def save_settings():
     try:
         with open(_SETTINGS_FILE, "w") as f:
-            _json.dump({"difficulty": DIFFICULTY, "mode": _MODE_NO_CAP,
+            _json.dump({"v": _SETTINGS_V, "difficulty": DIFFICULTY, "mode": _MODE_NO_CAP,
                         "mode_cap": MODE_CAP, "mode_pad": MODE_PAD,
                         "advanced_bunnies": ADVANCED_BUNNIES,
                         "fire_mode": FIRE_MODE, "res_scale": RES_SCALE,

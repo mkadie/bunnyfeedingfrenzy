@@ -104,6 +104,11 @@ the directions step a yellow frame between the buttons, + picks, and a short −
 HEAD, so a flip set for one never reverses the other. `python tools/pad_sim.py` checks
 this on a PC.
 
+On the badge, **advanced bunnies** (blue/purple bunnies and the Rain/Sleep clouds) are on
+by default; badge settings saved before this change get it switched on once.
+`python tools/doc_shots.py <dir>` writes the screenshots used by the player's guide in
+Badgeware_Tufty's `docs/`.
+
 ---
 
 ## Tuning

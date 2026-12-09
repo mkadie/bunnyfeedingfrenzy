@@ -15,8 +15,10 @@ Controls (handoff section 3):
   Sip-N-Puff cap      sip or puff = B, double puff = pause (when connected)
   Qw/ST Pad           either direction pad (D-pad, or X/B/Y/A by position) = the
                       arrows (L+R pause, U+D recentre); + or - = B (throw);
-                      - held 1.5 s = recentre the tilt; + and - held 1 s = HOME.
+                      - held 1.5 s = recentre the tilt (no + and - chord here).
                       With a pad and no cap the aim defaults to TILT (the stick).
+                      On the menu screens the directions step between buttons,
+                      + picks, a short - goes back (on the title: leave the game).
 Name entry is a letter picker: UP/DOWN change the letter, C adds a letter,
 A removes one, B saves.  On the cap: sip = next letter, puff = next slot,
 double sip = remove, double puff = save.
