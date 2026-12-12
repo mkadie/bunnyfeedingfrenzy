@@ -1,3 +1,5 @@
+> **Unreviewed ADHD slop / Brain Dump post AI assistant pass**
+
 # Bunny Feeding Frenzy — Android build
 
 The Android version is the **same Python/pygame game**, packaged into an APK with

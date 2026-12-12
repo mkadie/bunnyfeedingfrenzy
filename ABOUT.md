@@ -1,3 +1,5 @@
+> **Unreviewed ADHD slop / Brain Dump post AI assistant pass**
+
 # 🐰 Bunny Feeding Frenzy
 
 A cute, 16-bit-style arcade game: bunnies hop out of the bushes and scurry across

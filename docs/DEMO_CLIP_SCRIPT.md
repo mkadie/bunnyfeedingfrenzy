@@ -1,3 +1,5 @@
+> **Unreviewed ADHD slop / Brain Dump post AI assistant pass**
+
 # 🎬 Demo Clip Script — *Bunny Feeding Frenzy*
 
 A ~20-second clip for Reddit / Discord / the forum. Designed for **muted

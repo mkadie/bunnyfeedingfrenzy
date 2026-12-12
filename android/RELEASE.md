@@ -1,3 +1,5 @@
+> **Unreviewed ADHD slop / Brain Dump post AI assistant pass**
+
 # Bunny Feeding Frenzy — building the Play Store `.aab`
 
 This produces a signed **Android App Bundle (`.aab`)** for Google Play.

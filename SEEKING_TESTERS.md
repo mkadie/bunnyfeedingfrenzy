@@ -1,3 +1,5 @@
+> **Unreviewed ADHD slop / Brain Dump post AI assistant pass**
+
 # 🐰 Seeking Testers — *Bunny Feeding Frenzy* (Android)
 
 > **Copy/paste kit.** Below is a main post plus shorter variants for Reddit, the

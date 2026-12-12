@@ -1,3 +1,5 @@
+> **Unreviewed ADHD slop / Brain Dump post AI assistant pass**
+
 Short:
 
 Feed the runaway bunnies! Toss carrots to the hopping bunnies before they dash

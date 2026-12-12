@@ -1,3 +1,5 @@
+> **Unreviewed ADHD slop / Brain Dump post AI assistant pass**
+
 # 🐰🥕 How to Play — Bunny Feeding Frenzy
 
 *A special-needs input-device **trainer & demo** · R.O.A.R. / [TSSFAA.com](https://tssfaa.com)*
