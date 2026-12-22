@@ -11,13 +11,15 @@ built accessibility-first.  Targets:
 - **Desktop** (Linux/Windows/Mac) — working
 - **Android** (Play Store) — building, installing, and **running on device** (title,
   play, tilt, voice, on-screen keyboard, in-app help)
+- **iOS** (App Store) — **prep done** (touch-only first release via the pygame-ios
+  wrapper); build/upload happens on a cloud Mac. See §9.
 - **RP2350 T-Rex Talker Stim device** — future port
 
 Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 
 ---
 
-## 2. Current state (2026-07-25)
+## 2. Current state (2026-08-09)
 
 | Area | Status |
 |------|--------|
@@ -27,7 +29,8 @@ Repo: `https://github.com/mkadie/bunnyfeedingfrenzy` (private)
 | Touch accessibility | ✅ Menu taps reliable (nearest-button); illustrated in-app HELP with on-screen CLOSE |
 | **Signed AAB** | ✅ **v7 built & verified 2026-07-25**: `~/bff/android/bin/bunnyfeedingfrenzy-1.0-arm64-v8a_armeabi-v7a-release.aab` (~47 MB), `jar verified`, signed CN=Michael Kadie / TSSFAA.COM, **versionCode 7** / **targetSdk 36** / minSdk 24 / versionName 1.0. |
 | Play Store | ⏳ App + internal-testing track exist (had crashing v4; v6 was installed for testing). **Next: upload the v7 AAB.** |
-| Git | ✅ All work committed & pushed to `origin/main` |
+| **iOS build** | 🚀 **On TestFlight** (2026-08-10, AWS EC2 Mac). Builds **1.0 (1)** + **1.0 (2)** (build 2 adds Bluetooth purpose string) uploaded & VALID; app ASC id 6799762826. Build 2 **submitted for Beta App Review — WAITING_FOR_REVIEW**. Internal + external groups set (see §9). Branch **`ios-prep`** / PR #1. Manage testers/review from Linux via the ASC API key. |
+| Git | ✅ Android work on `origin/main`; **iOS prep on `origin/ios-prep` (PR #1, not yet merged)** |
 
 **Primary task**: Upload the built **v7** AAB (path above) to the Play
 internal-testing track (Play Console → Testing → Internal testing → new release).
@@ -342,13 +345,13 @@ under the `python` tag.
 
 | File | Role |
 |------|------|
-| `main.py` | Entry point / game loop |
-| `backend.py` | Display, input, audio, timing (pygame); `set_pointer()`, `set_text_input()` (soft keyboard), touch tap-to-throw, SFX mic-suppress, `open_url()`/`open_help_file()` (Android in-app help WebView); ignores mouse events on Android |
+| `main.py` | Entry point / game loop; `_step()` (one frame) shared by the desktop loop and the iOS `_ios_tick` callback; sets `BFF_DATA_DIR` per platform |
+| `backend.py` | Display, input, audio, timing (pygame); `set_pointer()`, `set_text_input()` (soft keyboard), touch tap-to-throw, SFX mic-suppress, `open_url()`/`open_help_file()` (Android in-app help WebView); ignores mouse events on touch platforms (Android **+ iOS**, `self._touch`); sound falls back to silent if numpy is absent |
 | `game.py` (input) | `_nearest()` / `_tap()` menu hit-testing; `_open_help()`; HELP buttons (title + pause) |
 | `input_schemes.py` | Fire modes: tap, button, dwell, voice (sounddevice/audiostream), autofire |
 | `aim_schemes.py` | Aiming behind the Backend seam: mouse/touch, tilt (accel; landscape axes, smoothing, invert) |
 | `config_basic.py` | Caregiver-facing knobs (mode, fire, difficulty, a11y) |
-| `config.py` | Advanced tuning + difficulty presets + settings persistence |
+| `config.py` | Advanced tuning + difficulty presets + settings persistence; `platform_name()` + `unsupported_modes()` (touch-only enforcement on iOS) |
 | `pixelart.py` | All sprites drawn procedurally (no image files) |
 | `entities.py` | Bunny state machine, Carrot, Bush |
 | `game.py` | Rules, screens, power-ups, scoring, credits |
@@ -375,6 +378,409 @@ under the `python` tag.
 - Local recipe at `android/local_recipes/pygame/` builds **pygame-ce 2.4.1** (fixes
   the `pg_has_avx2` launch crash) with `MAC_ARCH=arm64` (suppresses `-mavx2`) and
   `SETUPTOOLS_USE_DISTUTILS=stdlib`
+
+---
+
+## 9. iOS build (touch-only first release — pygame-ios)
+
+### ✅ SHIPPED IN 1.0(3) — 2026-08-15 (credits + rain rarity)
+
+Build **1.0 (3)** uploaded from the Tahoe Mac, VALID, submitted for external Beta
+Review (WAITING_FOR_REVIEW); internal testers get it automatically. Includes the
+credits cleanup (+ 'FOR BEING AMAZING: Angel, Nova, Aryana') and the make-it-rain
+rarity change. App Store screenshots generated: `screenshots/appstore/` (iPhone
+6.5" 2688x1242, iPad 13" 2732x2048; regenerate via `screenshots/make_appstore_shots.py`).
+Gotcha fixed: a stray `aws/` (AWS CLI installer) in the project got packaged as
+Linux-ELF frameworks -> upload rejected; now excluded in build_ios.sh + gitignored.
+
+<details><summary>(historical) pre-1.0(3) pending list</summary>
+
+### ⚠️ PENDING FOR NEXT BUILD (committed to `ios-prep`, NOT in shipped 1.0(2))
+
+These are in the repo but not in the TestFlight build yet. They ship in the next
+iOS build (**1.0 (3)**) and the next Android build — the next `build_ios.sh` run
+picks them up automatically (remember to bump the build number). As of 2026-08-15:
+1. **Credits cleaned + personal thank-you** — removed the fake sponsor names;
+   CREDITS empty-state now reads *"Thank-yous to our supporters are coming with
+   the next update."*, and always shows a **"FOR BEING AMAZING — Angel, Nova,
+   Aryana"** block (`Sponsors.txt`, `sponsors.py`; commits `8b3e5f3` + credits
+   thank-you). Add real tiers to `Sponsors.txt` to list supporters.
+2. **Make-it-rain gets rarer as levels climb** — while actively raining
+   (`rain_timer > 0`), a rolled make-it-rain (BLUE) bunny stays blue only if
+   `roll==100` or `roll > level`, else becomes the GOLD multiplier bunny (rain
+   ~100% at lvl 1 → ~1% floor at lvl 100+). Doesn't touch the cloud-charged
+   (`rain_ready`→gold) case or normal blue spawns. (`game.py:_roll_color`;
+   commits `f977396` / `93f39e3` / `7d72cfb`).
+
+</details>
+
+### ☀️ MORNING SUMMARY — overnight run 2026-08-10 (🚀 SHIPPED TO TESTFLIGHT)
+
+**Bunny Feeding Frenzy is BUILT, SIGNED, and UPLOADED to App Store Connect /
+TestFlight** — fully autonomous. `xcodebuild` reported "Upload succeeded / EXPORT
+SUCCEEDED"; app **"Bunny Feeding Frenzy" (ASC id 6799762826)**, build **1.0 (1)**.
+When you read this it should be finished *Processing* in App Store Connect →
+TestFlight (ingest takes a few min–1 hr).
+
+Along the way: the pygame game builds and **runs** on the iOS 26.5 simulator
+(title screen renders — bunny, CLICK TO START, menus, "Giving everyone a voice",
+600+ frames, no errors). pygame-ios validated under Xcode 26.
+
+**What got done (all on the AWS Mac, driven over `ssh awsmac`):**
+- Xcode **26.6** activated; iOS **26.5** SDK + the 8.5 GB platform runtime installed.
+- pygame-ios generated the Xcode project; it **bundles pygame + numpy** for iOS
+  (so sound works too — no numpy wheel needed).
+- Configured: bundle id **com.kadie.bunnyfeedingfrenzy**, Universal (1,2), iOS 15,
+  landscape-only, v1.0, `ITSAppUsesNonExemptEncryption=false`, 1024² no-alpha icon.
+- **Simulator build + run: SUCCESS.** Device (arm64) Release build: **SUCCESS**.
+  Unsigned archive packages the `.app` with correct id/version/name.
+
+**Two code fixes (committed, platform-guarded, desktop/Android unchanged):**
+- `7edb269` — `main.py`: insert the module's own dir on `sys.path` (pygame-ios
+  runs us as `app/<pkg>/__main__.py`, so `from backend import …` failed with
+  ModuleNotFoundError).
+- `16b6aa6` — `backend.py` + `main.py`: **font fallback**. `pygame.font.SysFont`
+  shells out to fontconfig via `subprocess`, which iOS forbids → every text render
+  threw → black screen. Now falls back to `pygame.font.Font(None,size)` (bundled).
+
+**Signing (the hard part — now solved & scripted):** used the ASC API key
+(`.p8` KJ3CY7HWBX / issuer b5ca160b… / team **G2LH9HFSJ4**). Automatic signing
+failed headlessly (no devices for a dev profile, no default keychain), so we do
+**manual distribution signing**: create a build keychain + an iOS Distribution
+cert + an **App Store** provisioning profile via the API, import the full cert
+chain (leaf → WWDR CA G3 → Apple Root CA) so codesign can build the chain, open
+the key ACL (`set-key-partition-list apple-tool:,apple:`), archive manual, export
++ upload. Also had to **strip build junk** from `app_packages` (the template
+bundles `.a`/`.o`/meson `.p` dirs → App Store "Invalid bundle structure"). All of
+this is captured in **`ios/sign_and_upload.sh`** + **`ios/mk_signing.py`**.
+
+**REMAINING (user, in App Store Connect — a few min):**
+1. TestFlight → wait for build **1.0 (1)** to finish Processing.
+2. Fill **Test Information** (what to test) + confirm the **App Privacy** answers.
+   Export compliance is pre-answered (`ITSAppUsesNonExemptEncryption=false`).
+3. Add testers: your Apple ID / daughters' Apple IDs to **Internal Testing**
+   (instant once processed). External testers need a quick beta review.
+4. **Gameplay/touch not yet exercised** (simctl can't tap) — first real
+   play-test happens here on device. Watch for `~/Documents/bff_error.log`
+   (our crash wrapper) if anything misbehaves.
+
+**For the NEXT build (v-next):** bump `CFBundleVersion` (Build number — ASC
+rejects duplicates), then on the Mac: `cd ~/bff/ios && ./build_ios.sh &&
+./configure_xcode.sh`, then `BFF_ASC_KEY_ID=… BFF_ASC_ISSUER_ID=… BFF_ASC_TEAM_ID=…
+./sign_and_upload.sh`.
+
+### 🔄 REBUILD ON A FRESH MAC (Mac torn down to stop billing)
+
+**Nothing important is lost by teardown.** The shipped app, TestFlight
+groups/testers, uploaded builds, bundle ID, and App Store certs all live in
+**App Store Connect (cloud)**. The build kit + all code fixes are in this repo.
+The ONE irreplaceable local secret is the **ASC API key**
+`ios/AuthKey_KJ3CY7HWBX.p8` (gitignored, on THIS Linux box) — guard it; if lost,
+make a new key in ASC → Users and Access → Integrations. (The build keychain +
+distribution cert on the Mac ARE lost, but `sign_and_upload.sh`/`mk_signing.py`
+recreate them — mk_signing.py now auto-revokes the stale dist cert first, so
+rebuilds never hit Apple's cert cap.)
+
+**Fixed IDs:** app **6799762826** · bundle `com.kadie.bunnyfeedingfrenzy` · team
+**G2LH9HFSJ4** · ASC key **KJ3CY7HWBX** / issuer
+**b5ca160b-9f6e-47be-b908-c8fae1b77a1d**. **Last shipped build number = 3** →
+next build = **4**. AWS acct 879807128113, dedicated host `h-0ed56f53d1597e756`,
+key pair `bff-mac`.
+
+**⚡ GO STRAIGHT TO THE LATEST macOS.** The current Xcode requires the latest
+macOS (macOS 26 Tahoe; the macOS-15 box couldn't install Xcode 26.6, forcing a
+reprovision). `ios/aws_provision.sh` auto-picks the newest macOS AMI, so this
+won't recur.
+
+**Steps to cut a new build later (mostly scripted):**
+1. **Provision (latest macOS, one command, from Linux):** ensure a mac2 host is
+   allocated + available, then `./ios/aws_provision.sh`. It finds the newest
+   macOS arm64 AMI, launches it onto the host, waits for boot, and repoints
+   `awsmac` in `~/.ssh/config`. Verify: `ssh awsmac 'sw_vers && uname -m'`.
+2. **Set up the Mac:** `eval "$(/opt/homebrew/bin/brew shellenv)"; brew install
+   tmux python@3.13`; install the **xcodes prebuilt binary** (brew formula fails
+   on CLT-only — curl the release zip → `/opt/homebrew/bin/xcodes`). Then USER
+   runs `xcodes install --latest` (Apple ID + 2FA). After: `sudo xcodebuild
+   -license accept` / `sudo xcode-select -s /Applications/Xcode*.app/Contents/Developer`
+   / `sudo xcodebuild -runFirstLaunch`; then `xcodebuild -downloadPlatform iOS`.
+3. **Code + tools onto the Mac** (repo is PRIVATE → rsync from Linux, lean —
+   exclude android/docs/aws): `rsync -az --exclude .git --exclude .venv
+   --exclude __pycache__ --exclude android --exclude docs --exclude 'ios/stage'
+   --exclude '*.pem' --exclude ios-danger.sh ./ awsmac:~/bff/` ; then on the Mac
+   `/opt/homebrew/bin/python3.13 -m venv ~/pgvenv && ~/pgvenv/bin/pip install
+   pygame-ios pyjwt cryptography requests`; copy `.p8` →
+   `~/.appstoreconnect/private_keys/`.
+4. **Build + configure** (bump build number): `cd ~/bff/ios &&
+   PATH="$HOME/pgvenv/bin:$PATH" ./build_ios.sh && BFF_BUILD_NUMBER=4 ./configure_xcode.sh`.
+5. **Sign + upload (one command):** `cd ~/bff/ios && BFF_ASC_KEY_ID=KJ3CY7HWBX
+   BFF_ASC_ISSUER_ID=b5ca160b-9f6e-47be-b908-c8fae1b77a1d
+   BFF_ASC_TEAM_ID=G2LH9HFSJ4 ./sign_and_upload.sh`. (Recreates keychain + dist
+   cert + App Store profile via the API, trusts the Apple root so codesign works
+   headless, archives, uploads. Keychain pass `bff-build-2026`.)
+6. **TestFlight** (submit for review / manage testers) — from THIS Linux box via
+   the ASC API key; no Mac needed (see below).
+
+**App Store screenshots:** 12 real emulator captures in `screenshots/appstore/`
+(iPhone 6.5in 2778x1284 + iPad 13in 2752x2064; scenes title/field/throw/happy/
+end/help). Regenerate via the `BFF_SHOT=<scene>` sim capture flow (see
+`shots.py`). Two minor touch-text items deferred: game-over "CLICK TO PLAY AGAIN"
++ help "Click / puff for more" still say "click" (title already fixed to "TAP").
+
+### TestFlight setup (2026-08-10)
+
+- **App:** Bunny Feeding Frenzy · ASC app id **6799762826** · bundle
+  `com.kadie.bunnyfeedingfrenzy` · team **G2LH9HFSJ4**.
+- **Builds uploaded:** 1.0 (1); **1.0 (2)** adds the Bluetooth purpose string
+  (fixes ITMS-90683). Current = build **2**.
+- **Internal group "FriendsAndFamily":** trex@tssfaa.com (account holder),
+  chrisjensen996@gmail.com (Chris), lovett7646@gmail.com (Danielle — accepted her
+  user invite). Internal testers get ALL builds automatically, install instantly
+  (no review) — pick 1.0 (2) in the TestFlight app.
+- **External group "Friends & Family (External)":** testers
+  **chrisjensen996@gmail.com**, **lovett7646@gmail.com** (Danielle Lovett),
+  **metalmaster2000@yahoo.com** (Paul Lee), **nova.b.mai@gmail.com** (Nova Mai)
+  [+ docu_pro_solutions@icloud.com, added outside this flow]. Build 2 submitted for **Beta App
+  Review** — **as of 2026-08-10 still `WAITING_FOR_REVIEW`** (first external
+  review takes hours–~48h). After Apple approves, these testers get an email
+  invite; then NEW external testers install immediately (no re-review), and new
+  *builds* need only a quick re-review. Beta review contact + "what to test" set.
+- **Marketing-user invites** (to enable INTERNAL testing): **Danielle Lovett —
+  ACCEPTED**, now an account user and added to internal. **Paul Lee
+  (metalmaster2000@yahoo.com) — PENDING** (expires 2026-08-13) and **Nova Mai
+  (nova.b.mai@gmail.com) — PENDING** (expires 2026-08-14); add each to internal
+  once they accept. (A separate pending invite,
+  docu_pro_solutions@icloud.com, was created outside this flow.)
+
+#### ⏭ TestFlight pending / resume actions
+1. **Check review:** `GET /v1/builds?filter[app]=6799762826` then per build
+   `GET /v1/builds/{id}/betaAppReviewSubmission` → `betaReviewState`
+   (WAITING_FOR_REVIEW → IN_REVIEW → APPROVED). When APPROVED, external invites
+   auto-send.
+2. **After Danielle/Paul accept their user invites** (check `GET /v1/users`):
+   add each to internal → `POST /v1/betaGroups/{internalId}/relationships/betaTesters`
+   with their `betaTesters` id. (Direct add before acceptance returns 409
+   STATE_ERROR.)
+3. **Add future testers** (external, instant): `POST /v1/betaTesters` with
+   betaGroups=[external group id]. All doable FROM LINUX (no Mac).
+
+**Manage TestFlight FROM THIS LINUX BOX** (no Mac needed) — the ASC API key does
+it all:
+- Key: `ios/AuthKey_KJ3CY7HWBX.p8` (gitignored). Key ID `KJ3CY7HWBX`, Issuer
+  `b5ca160b-9f6e-47be-b908-c8fae1b77a1d`. `.venv` has pyjwt+cryptography+requests.
+- **Add a tester:** `POST https://api.appstoreconnect.apple.com/v1/betaTesters`
+  with attributes {firstName,lastName,email} + relationship betaGroups=[external
+  group id] (resolve via `GET /v1/betaGroups?filter[app]=6799762826`). Returns 201.
+- Check build/review state: `GET /v1/builds?filter[app]=6799762826` and
+  `GET /v1/builds/{id}/betaAppReviewSubmission`.
+- The Mac (`ssh awsmac`) is only needed to BUILD/sign a new binary, not for
+  tester/review management. A reboot keeps the same IP; the build keychain
+  re-locks (unlock with `bff-build-2026`) but the dist cert/profile persist.
+
+**Reproducible build:** on the Mac, `cd ~/bff/ios && ./build_ios.sh &&
+./configure_xcode.sh` regenerates + configures the project from the committed repo
+(the code fixes are in the repo, so no manual patching). Working project currently
+lives at `~/bff/ios/stage/pygame-ios-template/`.
+
+**Notes / minor follow-ups:** touch + gameplay not yet exercised (simctl can't
+inject taps — verify on-device via TestFlight); Xcode logs "add
+UIApplicationSupportsIndirectInputEvents for mouse support" (harmless for touch);
+`std-nslog` (stdout→console) crashed to install and was removed — used file-based
+`~/Documents/bff_diag.log` / `bff_error.log` (our crash wrapper) for debugging.
+
+---
+
+Status **2026-08-10**: code prep done + build kit written (branch **`ios-prep`**,
+**PR #1**, not merged). Build runs on an **AWS EC2 Mac**, driven over SSH from
+this Linux box. Full walkthrough: **`ios/README_BUILD.md`** (now fully AWS — 11
+phases, matches the LIVE STATE below).
+
+### LIVE AWS state — ⛔ TORN DOWN 2026-08-16 (no Mac running; billing stopped)
+
+Instance `i-048c666799c3b4f0c` terminated and dedicated host `h-0ed56f53d1597e756` **RELEASED** 2026-08-16 — **billing stopped**. To build
+again: allocate a mac2 host (AWS console or CLI), then **`./ios/aws_provision.sh`**
+(latest macOS, auto-repoints `ssh awsmac`), then the pipeline in "REBUILD ON A
+FRESH MAC" above. Build 1.0(3) is live on TestFlight; screenshots done; next build = 4.
+
+<details><summary>(historical) last running-box details</summary>
+
+### LIVE AWS state (resume here — updated 2026-08-15; relaunched via AWS CLI)
+- **Box is UP (FRESH/bare) & verified macOS:** `mac2.metal` (M1), **macOS 26.6 (Tahoe)**,
+  **arm64**, user **`ec2-user`**. Dedicated Host **`h-0ed56f53d1597e756`**,
+  instance **`i-048c666799c3b4f0c`**, **us-east-1 / us-east-1b**. (Prior host
+  h-09811… was released on teardown; this is a new host + instance.)
+- **Connect:** `ssh awsmac` (config repointed). HostName
+  `ec2-34-201-46-78.compute-1.amazonaws.com` / IP `34.201.46.78` (**changes on
+  stop/start**). SG `sg-015599bf05935fafd` allows SSH from the Linux box IP
+  (172.58.210.166/32) — re-authorize if the Linux IP changes.
+- **AWS CLI now configured on the Linux box** (account 879807128113, user
+  `trex_linux_full_access` + AmazonEC2FullAccess) — provision/terminate via
+  `aws ec2` from here. **Provision recipe used:** `run-instances --instance-type
+  mac2.metal --image-id <latest amzn-ec2-macos-15.x-arm64> --key-name bff-mac
+  --subnet-id subnet-047c115845aec115c --security-group-ids sg-015599bf05935fafd
+  --placement HostId=h-0ed56f53d1597e756,Tenancy=host --block-device-mappings
+  200GiB gp3 on /dev/sda1`; wait `instance-status-ok`.
+- **Key:** `ios/bff-mac.pem` (chmod 400, gitignored). Key pair `bff-mac` persists
+  in AWS across teardowns.
+- **Billing:** per-HOST (~$0.65/hr) — stop won't help; **release host
+  `h-0ed56f53d1597e756`** to end (terminate instance → ~1hr scrub → release host).
+- **FRESH box — nothing installed yet.** Follow "🔄 REBUILD ON A FRESH MAC" above:
+  brew tmux+python@3.13, xcodes prebuilt binary, **Xcode 26 (user Apple ID+2FA)**,
+  `-downloadPlatform iOS`, then build_ios.sh + `BFF_BUILD_NUMBER=3` configure_xcode.sh
+  + sign_and_upload.sh. Reprovisioned to macOS 26 (Tahoe) 2026-08-15 because latest Xcode 26.6 now requires macOS 26.2 (the 15.7.8 box couldn't install it). AMI ami-00581768de76ab4d1.
+
+</details>
+
+### ✅ OVERNIGHT AUTONOMOUS PLAN — COMPLETED 2026-08-10 (historical; DO NOT re-run)
+
+> **This plan is DONE.** The build was shipped to TestFlight (builds 1.0(1) +
+> 1.0(2)) — see the **MORNING SUMMARY** and **TestFlight setup** sections above.
+> If a launcher (`ios-danger.sh`) re-fires the "build end to end" prompt, DO NOT
+> re-run steps 1–6 (Xcode is installed, icon generated, app built/signed/
+> uploaded). The only live work is TestFlight state: check Beta App Review, and
+> add testers who've accepted their user invites to the internal group — all
+> from Linux via the ASC API key. Rebuild ONLY if app code actually changed
+> (then bump CFBundleVersion). Original plan kept below for history.
+
+Goal: drive the **pygame-ios** build as far toward a **TestFlight upload** as
+possible without the user. Commit progress to `ios-prep` as you go.
+
+**Depends on the user having, before sleeping:**
+- **Xcode 26 installing** in tmux session `xcode` on `awsmac` (they enter Apple
+  ID + 2FA once; then it runs unattended for hours).
+- **`.p8` API key** copied to `~/.appstoreconnect/private_keys/AuthKey_*.p8` on
+  the Mac, and **Key ID / Issuer ID / Team ID** provided (identifiers, not secret
+  — user pastes them on resume; fill here: KEY_ID=`____` ISSUER=`____` TEAM=`____`).
+- Instance **left RUNNING** (don't stop it — stopping changes the public DNS and
+  doesn't save money since billing is per-host).
+
+**Autonomous task order:**
+1. Poll until Xcode is ready: `ssh awsmac 'ls -d /Applications/Xcode*.app 2>/dev/null && xcodebuild -version'`.
+   When present: `sudo xcodebuild -license accept`;
+   `sudo xcode-select -s /Applications/Xcode*.app/Contents/Developer`;
+   `xcodebuild -runFirstLaunch`; verify **26.x** + `xcodebuild -showsdks | grep iphoneos` (**iOS 26 SDK**).
+2. Generate a **1024² no-alpha icon** from `pixelart.TITLE_BUNNY` (happy bunny +
+   carrot) on the Linux box; verify `sips -g hasAlpha`=no; rsync to the Mac.
+3. On the Mac: `git clone https://github.com/mkadie/bunnyfeedingfrenzy.git ~/bff && cd ~/bff && git checkout ios-prep`;
+   `python3.13 -m pip install pygame-ios`; `cd ios && ./build_ios.sh`.
+4. Configure the generated project (bundle id `com.kadie.bunnyfeedingfrenzy`,
+   scheme `BunnyFeedingFrenzy`, family `1,2`, iOS 15, landscape, `ENABLE_BITCODE=NO`,
+   `STRIP_*=NO`, `ITSAppUsesNonExemptEncryption=false`, add icon) via PlistBuddy /
+   pbxproj / `xcodebuild` build settings.
+5. `xcodebuild build` for a device destination — **ITERATE on errors** (pygame-ios
+   under Xcode 26 is unverified; this is the main debugging task). Log findings in §9.
+6. Archive + export/upload with the API key (Phase 9) → TestFlight.
+7. Leave a **morning summary** at the top of §9: what built, what uploaded, blockers.
+
+**GUARDRAILS (dangerous mode):**
+- **NEVER terminate the instance or release the host** — leave it running.
+- Cannot do Apple ID / 2FA / AWS console / App Store Connect **web** actions — if
+  blocked on one, document it here and move to other tasks.
+- Keep long jobs in **tmux**/background; commit often; **`.p8` is secret** (gitignored).
+- TestFlight upload of the user's OWN app to their OWN account is the authorized goal.
+
+### Fixed facts (do not re-derive) + hard rules
+- **iOS Bundle ID `com.kadie.bunnyfeedingfrenzy`** (≠ Android's `com.tssfaa.…` —
+  independent), Xcode project/scheme **`BunnyFeedingFrenzy`**.
+- Apple Developer = **Individual**, active/paid; App Store Connect fully set up
+  (record, agreements, App Privacy = no data collected, age rating, EU trader).
+  An **App Store Connect API key** (`.p8` + Key ID + Issuer ID) exists → CLI
+  signing/upload via `xcodebuild -authenticationKey*`.
+- **Universal** (iPhone + iPad, family `1,2`), **min iOS 15**. Test device: iPad
+  Air 3 + daughters' iPhones via TestFlight.
+- **Hard rules:** never FileVault the Mac; long jobs in **tmux** (SSH drops);
+  **user enters all credentials** (Apple ID / 2FA / AWS console / ASC); v1.0
+  requests **no camera/mic/motion**. **To stop AWS billing:** terminate instance
+  → ~1hr scrub → **release the host** (remind user before any terminate/release).
+
+> Note: an earlier handoff called this "a Kivy game" and pointed at kivy-ios —
+> **wrong, it's pygame** (see below). We took its infrastructure, not its engine.
+
+### Toolchain decision (important)
+The Android build uses python-for-android, which ships a **pygame recipe**. Its
+iOS counterpart **kivy-ios has NO pygame recipe** (it's for Kivy/SDL2, not
+pygame) — so the buildozer flow does **not** carry over. We package the pygame
+game with the **[pygame-ios](https://github.com/seekerluke/pygame-ios)** wrapper
+(SDL2 / Python-3.13 iOS XCFramework, the BeeWare Apple-Python tech).
+
+> ⚠️ **Spike-first.** pygame-ios is community software; the author says it's "not
+> production ready" and **App Store builds are untested**. Plan: run it on the
+> Mac, then **validate a TestFlight/App Store upload EARLY** (the risk step). If
+> that's blocked, fall back to a **Kivy backend on kivy-ios** — the game's
+> `Backend` abstraction is already the seam for that.
+
+### First release is TOUCH-ONLY (product decision)
+Tilt and voice are deferred (they also need iOS backends: CoreMotion via pyobjus;
+a mic source). They're disabled in-app and can be re-enabled later by dropping
+entries from `config.unsupported_modes()`. **Bonus:** touch-only ⇒ **no mic/motion
+permissions** ⇒ simpler App Store privacy review.
+
+### What the prep changed (all platform-guarded; desktop & Android unchanged)
+- **`config.py`** — `platform_name()` (`android`/`ios`/`desktop`) +
+  `unsupported_modes()` (returns `{tilt, voice}` on iOS). Saved settings coerce
+  to `touch`/`click` on load; `set_mode`/`set_fire_mode` refuse unsupported modes.
+- **`backend.py`** — the Android synthesized-mouse-event filter now also covers
+  iOS via **`self._touch`** (`= _android or sys.platform == "ios"`), so the
+  stray-(0,0)/tap-misroute bug can't recur. **Sound degrades to silence** if
+  numpy is absent (was an unconditional `import numpy` → crash) so the first iOS
+  build can skip the numpy iOS wheel.
+- **`game.py`** — Settings screen greys **TILT/VOICE** (inert, "coming soon"
+  header note); taps on them are absorbed (`_config_buttons` uses no-ops),
+  `_rect_button` gained an `enabled=` param.
+- **`main.py`** — `BFF_DATA_DIR` → `~/Documents` on iOS (writable saves); a
+  module-scope **`_ios_tick`** runs one frame per call (pygame-ios drives it via
+  the native SDL animation callback — a blocking loop hangs iOS); the desktop
+  `main()` is guarded off on iOS. `_step()` is the shared per-frame function.
+  Also a **crash-visibility wrapper**: any exception (setup or per-frame) writes
+  `~/Documents/bff_error.log` and paints the traceback on screen (a TestFlight
+  tester can screenshot it) instead of crashing to springboard.
+
+### Build kit (in `ios/`, run on the Mac)
+- **`ios/build_ios.sh`** — stages a **clean copy** (all `*.py` + the
+  `screenshots/*.png` the in-game HELP screen needs — Android excludes those
+  because it uses the WebView help; iOS uses the picture-help), then runs
+  `pygame_ios . main.py 2.5.6`. Output Xcode project lands in `ios/stage/`
+  (gitignored).
+- **`ios/README_BUILD.md`** — the full SSH-first walkthrough (Phases: SSH key →
+  Scaleway → Xcode → pygame-ios → generate/configure → icon → API-key archive &
+  upload → TestFlight). Key Xcode settings: bundle id
+  **`com.kadie.bunnyfeedingfrenzy`**, project **BunnyFeedingFrenzy**, **Universal
+  (1,2)**, **iOS 15**, landscape-only, `ENABLE_BITCODE=NO`, `STRIP_*=NO`,
+  `ITSAppUsesNonExemptEncryption=false`, **no** cam/mic/motion keys, 1024² icon
+  **with no alpha**. Ends with a spike checklist (Simulator → device → Archive →
+  **App Store Connect upload** ← the untested risk → TestFlight).
+
+### Version note
+iOS pins **pygame-ce 2.5.6** (newest the pygame-ios template supports today);
+desktop runs 2.5.7 and Android builds 2.4.1 — each platform is independent, no
+downgrade. Bump the version in `build_ios.sh` when the
+[template list](https://github.com/seekerluke/pygame-ios-templates/blob/main/patches/pygame-ce.json)
+adds a newer one.
+
+### Next steps (resume from LIVE AWS state above)
+1. **DONE:** box up (macOS 15.7.7 / arm64); `ssh awsmac` works; installed
+   Homebrew 6.0.15, tmux 3.7b, **python@3.13 (3.13.15)**, **xcodes 2.0.3**
+   (prebuilt binary — the brew formula failed to compile with only CLT).
+2. **USER — install Xcode 26 (interactive; needs Apple ID + 2FA).** In a real
+   terminal on this Linux box: `ssh awsmac`, then `tmux new -s xcode`, then
+   `xcodes install --latest` (enter Apple ID + 2FA; any Apple ID works). After:
+   `sudo xcodebuild -license accept` ·
+   `sudo xcode-select -s /Applications/Xcode*.app/Contents/Developer` ·
+   `xcodebuild -runFirstLaunch`. Verify `xcodebuild -version` (**26.x**) and
+   `xcodebuild -showsdks | grep iphoneos` (**iOS 26 SDK**). ~45 GB, hours — tmux.
+3. **Build (pygame-ios — NOT kivy):** put the repo on the Mac (`git clone
+   https://github.com/mkadie/bunnyfeedingfrenzy.git ~/bff && cd ~/bff &&
+   git checkout ios-prep`), then `python3.13 -m pip install pygame-ios`, then
+   `cd ios && ./build_ios.sh` (runs `pygame_ios . main.py 2.5.6`). NO kivy-ios
+   `toolchain build` — that step is skipped on this path.
+4. **Configure the Xcode project:** bundle id `com.kadie.bunnyfeedingfrenzy`,
+   project/scheme `BunnyFeedingFrenzy`, Universal (1,2), iOS 15, landscape-only,
+   no-alpha 1024² icon, `ITSAppUsesNonExemptEncryption=false`, no cam/mic/motion,
+   `ENABLE_BITCODE=NO`, `STRIP_*=NO`.
+5. **Sign + archive + upload EARLY** with the `.p8` API key (`xcodebuild …
+   -authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID`) — this
+   validates the ASC upload, the pygame-ios risk. If blocked → kivy-ios + custom
+   pygame recipe, or Kivy backend rewrite.
+6. **TestFlight**; merge PR #1 once validated.
 
 ---
 
